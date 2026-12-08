@@ -1,5 +1,6 @@
 package com.progyan.tiffinly;
 
+import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.shell.Shell;
@@ -43,7 +44,9 @@ public class TiffinlyApplication extends Application {
     @Override
     public void start(Stage primaryStage) {
         Strings strings = new Strings();
-        Shell shell = new Shell(strings, context.getBean(MenuService.class));
+        Shell shell = new Shell(strings,
+                context.getBean(MenuService.class),
+                context.getBean(CashService.class));
 
         Scene scene = new Scene(shell.node(), 1024, 700);
         URL stylesheet = TiffinlyApplication.class.getResource("/ui/app.css");

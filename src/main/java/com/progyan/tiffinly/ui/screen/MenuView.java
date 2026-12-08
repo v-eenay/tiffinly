@@ -4,9 +4,8 @@ import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuException;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.ui.format.Money;
 import com.progyan.tiffinly.ui.i18n.Strings;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
@@ -313,7 +312,7 @@ public final class MenuView extends BorderPane {
         if (item == null) {
             return;
         }
-        askItem("menu.editItemTitle", item.name(), BigDecimal.valueOf(item.pricePaisa(), 2).toPlainString())
+        askItem("menu.editItemTitle", item.name(), "%d.%02d".formatted(item.pricePaisa() / 100, item.pricePaisa() % 100))
                 .ifPresent(input -> mutate(service ->
                         service.updateItem(item.id(), input.name(), input.pricePaisa())));
     }
@@ -425,7 +424,7 @@ public final class MenuView extends BorderPane {
         });
 
         dialog.setResultConverter(chosen -> chosen == save
-                ? new ItemInput(name.getText().trim(), parsePaisa(price.getText()))
+                ? new ItemInput(name.getText().trim(), Money.parsePaisa(price.getText()))
                 : null);
 
         Platform.runLater(name::requestFocus);
@@ -438,21 +437,13 @@ public final class MenuView extends BorderPane {
             return "menu.error.nameRequired";
         }
         try {
-            if (parsePaisa(price) < 0) {
+            if (Money.parsePaisa(price) < 0) {
                 return "menu.error.priceInvalid";
             }
         } catch (ArithmeticException | NumberFormatException invalid) {
             return "menu.error.priceInvalid";
         }
         return null;
-    }
-
-    /** Rupees typed by the operator to exact paisa; no floating point. */
-    private static long parsePaisa(String text) {
-        return new BigDecimal(text.trim())
-                .movePointRight(2)
-                .setScale(0, RoundingMode.UNNECESSARY)
-                .longValueExact();
     }
 
     /** A modal dialog owned by this screen; Save and Cancel are its only buttons. */

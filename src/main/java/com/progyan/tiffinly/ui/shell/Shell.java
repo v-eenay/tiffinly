@@ -1,7 +1,9 @@
 package com.progyan.tiffinly.ui.shell;
 
+import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import com.progyan.tiffinly.ui.screen.CashView;
 import com.progyan.tiffinly.ui.screen.MenuView;
 import com.progyan.tiffinly.ui.screen.PlaceholderView;
 import com.progyan.tiffinly.ui.screen.PosView;
@@ -36,6 +38,7 @@ public final class Shell {
 
     private final Strings strings;
     private final MenuService menuService;
+    private final CashService cashService;
     private final BorderPane root = new BorderPane();
     private final StackPane content = new StackPane();
     private final Map<ViewId, ToggleButton> navButtons = new EnumMap<>(ViewId.class);
@@ -43,9 +46,10 @@ public final class Shell {
 
     private ViewId current;
 
-    public Shell(Strings strings, MenuService menuService) {
+    public Shell(Strings strings, MenuService menuService, CashService cashService) {
         this.strings = strings;
         this.menuService = menuService;
+        this.cashService = cashService;
 
         root.getStyleClass().add("shell");
         content.getStyleClass().add("content");
@@ -99,6 +103,7 @@ public final class Shell {
         return switch (id) {
             case POS -> new PosView(strings, menuService);
             case MENU -> new MenuView(strings, menuService);
+            case CASH -> new CashView(strings, cashService);
             default -> new PlaceholderView(id, strings);
         };
     }

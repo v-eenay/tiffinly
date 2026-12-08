@@ -1,6 +1,6 @@
 # Tests and implementation sequence
 
-Source: specification sections 14-15. Every feature ships with automated tests for its rules; each build step is complete only after tests pass and its end-to-end exit criterion works. The skeleton and the menu feature exist (Spring/JavaFX lifecycle, SQLite configuration, Flyway `V001`-`V002`, menu service/repository and screen); POS reads the sellable catalog from the menu service. Order saving and the remaining features are not implemented yet.
+Source: specification sections 14-15. Every feature ships with automated tests for its rules; each build step is complete only after tests pass and its end-to-end exit criterion works. The skeleton, the menu feature and cash sessions exist (Spring/JavaFX lifecycle, SQLite configuration, Flyway `V001`-`V002`, menu service/repository and screen, cash open/close with expected cash and the audit writer); POS reads the sellable catalog from the menu service. Orders, payments, reports, hardware and backup are not implemented yet.
 
 ## Test harness
 
