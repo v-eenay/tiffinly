@@ -1,50 +1,69 @@
 package com.progyan.tiffinly.ui.screen;
 
+import com.progyan.tiffinly.cash.CashException;
+import com.progyan.tiffinly.cash.CashService;
+import com.progyan.tiffinly.cash.CashSession;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.ui.demo.DemoLine;
+import com.progyan.tiffinly.ui.demo.DemoOrder;
+import com.progyan.tiffinly.ui.demo.DemoPayment;
+import com.progyan.tiffinly.ui.demo.DemoStore;
+import com.progyan.tiffinly.ui.format.Money;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ContentDisplay;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
-
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import javafx.util.Duration;
 
 /**
  * Point of sale: category tabs and the item grid on the left, the current order
  * and its total on the right.
  *
- * <p>The catalog comes from {@link MenuService} off the FX thread: only
- * available, unarchived categories get a tab, and an unavailable item stays
- * visible but disabled so it cannot be added. Prices are shown as stored; no
- * business rule lives here. The cart is screen state only, {@code Save} stays
- * disabled until the orders feature exists, and no cart survives navigation or
- * restart.
+ * <p>The catalog comes from {@link MenuService} off the FX thread: only available,
+ * unarchived categories get a tab, and an unavailable item stays visible but
+ * disabled. The cart and the order it becomes live in the {@link DemoStore}, which
+ * stands in for the unbuilt orders feature; saving still requires a real open cash
+ * session, so the session gate is genuine.
+ *
+ * <p>Keyboard: {@code Ctrl+Enter} saves, {@code F1}-{@code F5} pick a payment mode,
+ * {@code Esc} deselects a line or clears the cart, and digits either build the
+ * selected line's quantity or quick-add one of the first nine items.
  */
 public final class PosView extends BorderPane {
 
-    private static final String[] PAYMENT_KEYS =
-            {"pay.unpaid", "pay.cash", "pay.fonepay", "pay.esewa", "pay.khalti"};
-
     private final Strings strings;
     private final MenuService menu;
+    private final CashService cash;
+    private final DemoStore demo;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "pos-screen");
@@ -54,31 +73,41 @@ public final class PosView extends BorderPane {
 
     private final HBox categoryBar = new HBox();
     private final TilePane itemGrid = new TilePane();
-    private final Map<MenuItem, Integer> quantities = new LinkedHashMap<>();
     private final VBox cartLines = new VBox();
     private final Label emptyHint = new Label();
     private final Label totalValue = new Label();
+    private final Button saveButton = new Button();
+    private final ToggleGroup paymentGroup = new ToggleGroup();
+    private final StackPane tokenLayer = new StackPane();
+    private final Label tokenValue = new Label();
 
     private List<MenuItem> items = List.of();
     private Category shownCategory;
+    private DemoPayment payment = DemoPayment.CASH;
+    private String selectedItemId;
+    private String quantityBuffer = "";
+    private boolean saving;
 
-    public PosView(Strings strings, MenuService menu) {
+    public PosView(Strings strings, MenuService menu, CashService cash, DemoStore demo) {
         this.strings = strings;
         this.menu = menu;
+        this.cash = cash;
+        this.demo = demo;
 
         getStyleClass().add("pos");
         setTop(header());
-        setCenter(body());
+        setCenter(new StackPane(body(), tokenOverlay()));
         strings.localeProperty().addListener((observable, previous, current) -> relabel());
         refreshCart();
         load();
     }
 
     private Node header() {
-        HBox header = new HBox(10);
+        HBox header = new HBox(
+                boundLabel("nav.pos", "view-title"),
+                boundLabel("ui.demo", "chip"));
         header.getStyleClass().add("view-header");
         header.setAlignment(Pos.CENTER_LEFT);
-        header.getChildren().add(boundLabel("nav.pos", "view-title"));
         return header;
     }
 
@@ -86,16 +115,15 @@ public final class PosView extends BorderPane {
         VBox items = new VBox(10, categoryBar, itemScroll());
         HBox.setHgrow(items, Priority.ALWAYS);
 
-        HBox body = new HBox(16, items, cartPane());
-        return body;
+        return new HBox(16, items, cartPane());
     }
 
     private Node itemScroll() {
         itemGrid.setHgap(10);
         itemGrid.setVgap(10);
         itemGrid.setPrefColumns(4);
-        itemGrid.setPrefTileWidth(136);
-        itemGrid.setPrefTileHeight(78);
+        itemGrid.setPrefTileWidth(140);
+        itemGrid.setPrefTileHeight(88);
 
         ScrollPane scroll = new ScrollPane(itemGrid);
         scroll.getStyleClass().add("item-scroll");
@@ -103,6 +131,20 @@ public final class PosView extends BorderPane {
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(scroll, Priority.ALWAYS);
         return scroll;
+    }
+
+    private Node tokenOverlay() {
+        tokenValue.getStyleClass().add("token-value");
+        VBox card = new VBox(4, boundLabel("pos.token", "token-label"), tokenValue);
+        card.getStyleClass().add("token-card");
+        card.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+
+        tokenLayer.getChildren().add(card);
+        tokenLayer.getStyleClass().add("token-layer");
+        tokenLayer.setMouseTransparent(true);
+        tokenLayer.setVisible(false);
+        tokenLayer.setManaged(false);
+        return tokenLayer;
     }
 
     // --- catalog --------------------------------------------------------------
@@ -114,6 +156,7 @@ public final class PosView extends BorderPane {
                         .filter(Category::available)
                         .toList();
                 List<MenuItem> sellable = menu.items(false);
+                CashSession session = cash.currentSession().orElse(null);
                 Platform.runLater(() -> render(categories, sellable));
             } catch (RuntimeException failure) {
                 Platform.runLater(this::showLoadFailure);
@@ -178,26 +221,33 @@ public final class PosView extends BorderPane {
         }
     }
 
+    /** Available items of a category, in stored order; the first nine are the digit keys. */
+    private List<MenuItem> sellableItemsOf(Category category) {
+        return items.stream()
+                .filter(item -> item.categoryId().equals(category.id()))
+                .filter(MenuItem::available)
+                .toList();
+    }
+
     private Node itemButton(MenuItem item) {
-        Label name = new Label(item.name());
-        name.getStyleClass().add("item-name");
-        name.setWrapText(true);
         Label price = new Label(strings.money(item.pricePaisa()));
         price.getStyleClass().add("item-price");
 
-        Button button = new Button();
-        button.setGraphic(new VBox(4, name, price));
+        Button button = new Button(item.name());
+        button.setGraphic(price);
+        button.setContentDisplay(ContentDisplay.BOTTOM);
+        button.setGraphicTextGap(4);
+        button.setWrapText(true);
+        button.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
         button.getStyleClass().add("item-button");
         button.setDisable(!item.available());
-        button.setOnAction(event -> adjust(item, 1));
+        button.setOnAction(event -> addToCart(item));
         return button;
     }
 
     // --- cart -----------------------------------------------------------------
 
     private Node cartPane() {
-        Label heading = boundLabel("pos.cart", "section-title");
-
         emptyHint.textProperty().bind(strings.bind("pos.cart.empty"));
         emptyHint.getStyleClass().add("hint");
         emptyHint.setWrapText(true);
@@ -216,48 +266,55 @@ public final class PosView extends BorderPane {
         HBox totalRow = new HBox(totalLabel, totalSpacer, totalValue);
         totalRow.setAlignment(Pos.CENTER_LEFT);
 
-        Button save = new Button();
-        save.textProperty().bind(strings.bind("pos.save"));
-        save.getStyleClass().add("save-button");
-        save.setMaxWidth(Double.MAX_VALUE);
-        save.setDisable(true);
+        saveButton.textProperty().bind(strings.bind("pos.save"));
+        saveButton.getStyleClass().add("save-button");
+        saveButton.setMaxWidth(Double.MAX_VALUE);
+        saveButton.setDisable(true);
+        saveButton.setOnAction(event -> save());
 
         Label saveHint = boundLabel("pos.save.hint", "hint");
         saveHint.setWrapText(true);
 
-        VBox cart = new VBox(10, heading, lines, totalRow, paymentBar(), save, saveHint);
+        VBox cart = new VBox(10,
+                boundLabel("pos.cart", "section-title"), lines, totalRow, paymentBar(), saveButton, saveHint);
         cart.getStyleClass().addAll("surface", "cart");
-        cart.setPrefWidth(340);
-        cart.setMinWidth(320);
+        cart.setPrefWidth(370);
+        cart.setMinWidth(350);
         return cart;
     }
 
     private Node paymentBar() {
         FlowPane bar = new FlowPane();
         bar.getStyleClass().add("pay-bar");
+        bar.setHgap(6);
+        bar.setVgap(6);
 
-        ToggleGroup group = new ToggleGroup();
-        ToggleButton cash = null;
-        for (String key : PAYMENT_KEYS) {
+        for (DemoPayment mode : DemoPayment.values()) {
             ToggleButton button = new ToggleButton();
-            button.textProperty().bind(strings.bind(key));
+            button.textProperty().bind(strings.bind(mode.labelKey()));
             button.getStyleClass().add("pay-button");
-            button.setToggleGroup(group);
-            if (key.equals("pay.cash")) {
-                cash = button;
+            button.setUserData(mode);
+            button.setToggleGroup(paymentGroup);
+            if (mode == payment) {
+                button.setSelected(true);
             }
             bar.getChildren().add(button);
         }
-        // Cash is the default payment mode until settings exist.
-        group.selectToggle(cash);
+        paymentGroup.selectedToggleProperty().addListener((observable, previous, selected) -> {
+            if (selected == null) {
+                paymentGroup.selectToggle(previous);
+            } else {
+                payment = (DemoPayment) selected.getUserData();
+            }
+        });
         return bar;
     }
 
-    private Node cartLine(MenuItem item, int quantity) {
-        Label name = new Label(item.name());
+    private Node cartLine(DemoLine line) {
+        Label name = new Label(line.name());
         name.getStyleClass().add("item-name");
         name.setWrapText(true);
-        Label lineTotal = new Label(strings.money(item.pricePaisa() * quantity));
+        Label lineTotal = new Label(strings.money(line.lineTotalPaisa()));
         lineTotal.getStyleClass().add("hint");
 
         VBox text = new VBox(2, name, lineTotal);
@@ -267,39 +324,58 @@ public final class PosView extends BorderPane {
 
         Button minus = new Button("\u2212");
         minus.getStyleClass().add("qty-button");
-        minus.setOnAction(event -> adjust(item, -1));
+        minus.setOnAction(event -> change(line.itemId(), -1));
 
-        Label quantityLabel = new Label(Integer.toString(quantity));
+        Label quantityLabel = new Label(Integer.toString(line.quantity()));
         quantityLabel.getStyleClass().add("qty-value");
 
         Button plus = new Button("+");
         plus.getStyleClass().add("qty-button");
-        plus.setOnAction(event -> adjust(item, 1));
+        plus.setOnAction(event -> change(line.itemId(), 1));
 
-        HBox line = new HBox(8, text, spacer, minus, quantityLabel, plus);
-        line.getStyleClass().add("cart-line");
-        line.setAlignment(Pos.CENTER_LEFT);
-        return line;
+        HBox row = new HBox(8, text, spacer, minus, quantityLabel, plus);
+        row.getStyleClass().add("cart-line");
+        row.setAlignment(Pos.CENTER_LEFT);
+        if (line.itemId().equals(selectedItemId)) {
+            row.getStyleClass().add("selected-line");
+        }
+        row.setOnMouseClicked(event -> select(line.itemId()));
+        return row;
     }
 
-    private void adjust(MenuItem item, int delta) {
-        int next = quantities.getOrDefault(item, 0) + delta;
-        if (next <= 0) {
-            quantities.remove(item);
-        } else {
-            quantities.put(item, next);
-        }
+    private void addToCart(MenuItem item) {
+        demo.adjust(item, 1);
+        refreshCart();
+    }
+
+    private void change(String itemId, int delta) {
+        demo.change(itemId, delta);
+        quantityBuffer = "";
+        refreshCart();
+    }
+
+    private void select(String itemId) {
+        selectedItemId = itemId;
+        quantityBuffer = "";
         refreshCart();
     }
 
     private void refreshCart() {
+        List<DemoLine> lines = demo.cart();
         cartLines.getChildren().clear();
-        if (quantities.isEmpty()) {
+        if (lines.isEmpty()) {
+            selectedItemId = null;
             cartLines.getChildren().add(emptyHint);
         } else {
-            quantities.forEach((item, quantity) -> cartLines.getChildren().add(cartLine(item, quantity)));
+            for (DemoLine line : lines) {
+                cartLines.getChildren().add(cartLine(line));
+            }
+            if (lines.stream().noneMatch(line -> line.itemId().equals(selectedItemId))) {
+                selectedItemId = null;
+            }
         }
-        totalValue.setText(strings.money(totalPaisa()));
+        totalValue.setText(strings.money(demo.cartTotalPaisa()));
+        saveButton.setDisable(lines.isEmpty() || saving);
     }
 
     /** Money is formatted per language, so a switch has to re-render it. */
@@ -310,13 +386,247 @@ public final class PosView extends BorderPane {
         refreshCart();
     }
 
-    private long totalPaisa() {
-        return quantities.entrySet().stream()
-                .mapToLong(entry -> entry.getKey().pricePaisa() * entry.getValue())
-                .sum();
+    // --- saving ---------------------------------------------------------------
+
+    private void save() {
+        if (saving || demo.cart().isEmpty()) {
+            return;
+        }
+        setSaving(true);
+        worker.submit(() -> {
+            try {
+                CashSession session = cash.currentSession().orElse(null);
+                Platform.runLater(() -> {
+                    if (session == null) {
+                        setSaving(false);
+                        askOpenSession();
+                    } else {
+                        submitSave(session);
+                    }
+                });
+            } catch (RuntimeException failure) {
+                Platform.runLater(() -> {
+                    setSaving(false);
+                    report(failure);
+                });
+            }
+        });
+    }
+
+    /** No open session: open one with the typed float, then continue the save. */
+    private void askOpenSession() {
+        TextField floatField = new TextField();
+        VBox content = new VBox(8,
+                new Label(strings.text("cash.open.hint")),
+                new Label(strings.text("cash.openingFloat")),
+                floatField);
+        content.setPadding(new Insets(12));
+
+        ButtonType save = new ButtonType(strings.text("menu.save"), ButtonBar.ButtonData.OK_DONE);
+        Dialog<String> dialog = dialog("cash.open.title", save, content);
+        dialog.setResultConverter(chosen -> chosen == save ? floatField.getText() : null);
+        Platform.runLater(floatField::requestFocus);
+
+        dialog.showAndWait().ifPresent(text -> {
+            Long paisa = parseFloat(text);
+            if (paisa == null) {
+                return;
+            }
+            setSaving(true);
+            worker.submit(() -> {
+                try {
+                    CashSession session = cash.open(paisa);
+                    Platform.runLater(() -> submitSave(session));
+                } catch (RuntimeException failure) {
+                    Platform.runLater(() -> {
+                        setSaving(false);
+                        report(failure);
+                    });
+                }
+            });
+        });
+    }
+
+    private void submitSave(CashSession session) {
+        DemoPayment chosen = payment;
+        worker.submit(() -> {
+            try {
+                DemoOrder order = demo.save(session.id(), chosen);
+                Platform.runLater(() -> {
+                    setSaving(false);
+                    refreshCart();
+                    showToken(order);
+                });
+            } catch (RuntimeException failure) {
+                Platform.runLater(() -> {
+                    setSaving(false);
+                    report(failure);
+                });
+            }
+        });
+    }
+
+    private void showToken(DemoOrder order) {
+        tokenValue.setText(order.tokenLabel());
+        tokenLayer.setVisible(true);
+        tokenLayer.setManaged(true);
+        PauseTransition hide = new PauseTransition(Duration.seconds(2));
+        hide.setOnFinished(event -> {
+            tokenLayer.setVisible(false);
+            tokenLayer.setManaged(false);
+        });
+        hide.play();
+    }
+
+    private void setSaving(boolean value) {
+        saving = value;
+        saveButton.setDisable(value || demo.cart().isEmpty());
+    }
+
+    // --- keyboard -------------------------------------------------------------
+
+    /** Ctrl+Enter from the shell. */
+    public void saveFromKeyboard() {
+        save();
+    }
+
+    /** F1-F5 from the shell. */
+    public void selectPayment(DemoPayment mode) {
+        for (Toggle toggle : paymentGroup.getToggles()) {
+            if (toggle.getUserData() == mode) {
+                toggle.setSelected(true);
+                return;
+            }
+        }
+    }
+
+    /**
+     * Digits, backspace and Esc while the POS is on screen. With a cart line
+     * selected, digits build its quantity; with nothing selected, 1-9 quick-add the
+     * first nine available items of the active category.
+     */
+    public void handleKey(KeyEvent event) {
+        switch (event.getCode()) {
+            case ESCAPE -> {
+                if (selectedItemId != null) {
+                    select(null);
+                    event.consume();
+                } else if (!demo.cart().isEmpty()) {
+                    askClearCart();
+                    event.consume();
+                }
+            }
+            case BACK_SPACE -> {
+                if (selectedItemId != null && !quantityBuffer.isEmpty()) {
+                    quantityBuffer = quantityBuffer.substring(0, quantityBuffer.length() - 1);
+                    if (!quantityBuffer.isEmpty()) {
+                        demo.setQuantity(selectedItemId, Integer.parseInt(quantityBuffer));
+                    }
+                    refreshCart();
+                    event.consume();
+                }
+            }
+            default -> {
+                String typed = event.getText();
+                if (typed == null || typed.length() != 1 || !Character.isDigit(typed.charAt(0))) {
+                    return;
+                }
+                if (selectedItemId != null) {
+                    typeQuantity(typed);
+                } else {
+                    quickAdd(typed.charAt(0) - '1');
+                }
+                event.consume();
+            }
+        }
+    }
+
+    private void typeQuantity(String digit) {
+        String next = quantityBuffer + digit;
+        if (next.length() > 3) {
+            next = digit;
+        }
+        quantityBuffer = next;
+        int quantity = Math.min(Integer.parseInt(quantityBuffer), 99);
+        demo.setQuantity(selectedItemId, quantity);
+        if (quantity == 0) {
+            selectedItemId = null;
+        }
+        refreshCart();
+    }
+
+    private void quickAdd(int index) {
+        if (shownCategory == null) {
+            return;
+        }
+        List<MenuItem> sellable = sellableItemsOf(shownCategory);
+        if (index >= 0 && index < Math.min(9, sellable.size())) {
+            addToCart(sellable.get(index));
+        }
+    }
+
+    private void askClearCart() {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.initOwner(getScene() == null ? null : getScene().getWindow());
+        alert.setTitle(strings.text("pos.clear.title"));
+        alert.setHeaderText(strings.text("pos.clear.header"));
+        ButtonType yes = new ButtonType(strings.text("menu.yes"), ButtonBar.ButtonData.OK_DONE);
+        ButtonType no = new ButtonType(strings.text("menu.no"), ButtonBar.ButtonData.CANCEL_CLOSE);
+        alert.getButtonTypes().setAll(yes, no);
+        if (alert.showAndWait().filter(chosen -> chosen == yes).isPresent()) {
+            demo.clearCart();
+            quantityBuffer = "";
+            refreshCart();
+        }
     }
 
     // --- helpers --------------------------------------------------------------
+
+    private Long parseFloat(String text) {
+        try {
+            long paisa = Money.parsePaisa(text.isBlank() ? "0" : text);
+            if (paisa >= 0) {
+                return paisa;
+            }
+        } catch (ArithmeticException | NumberFormatException invalid) {
+            // fall through to the message
+        }
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+        alert.setTitle(strings.text("cash.error.title"));
+        alert.setHeaderText(strings.text("cash.error.floatInvalid"));
+        alert.showAndWait();
+        return null;
+    }
+
+    private Dialog<String> dialog(String titleKey, ButtonType save, Node content) {
+        Dialog<String> dialog = new Dialog<>();
+        dialog.initOwner(getScene() == null ? null : getScene().getWindow());
+        dialog.setTitle(strings.text(titleKey));
+        dialog.getDialogPane().setContent(content);
+        dialog.getDialogPane().setMinWidth(360);
+        dialog.getDialogPane().getButtonTypes().addAll(
+                save, new ButtonType(strings.text("menu.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE));
+        return dialog;
+    }
+
+    private void report(RuntimeException failure) {
+        String key = failure instanceof CashException cashFailure
+                ? switch (cashFailure.reason()) {
+                    case FLOAT_INVALID -> "cash.error.floatInvalid";
+                    case COUNT_INVALID -> "cash.error.countInvalid";
+                    case ALREADY_OPEN -> "cash.error.alreadyOpen";
+                    case NOT_FOUND -> "cash.error.notFound";
+                    case ALREADY_CLOSED -> "cash.error.alreadyClosed";
+                }
+                : "pos.error.save";
+        Platform.runLater(() -> {
+            Alert alert = new Alert(Alert.AlertType.ERROR);
+            alert.setTitle(strings.text("pos.error.title"));
+            alert.setHeaderText(strings.text(key));
+            alert.getDialogPane().setMinWidth(360);
+            alert.showAndWait();
+        });
+    }
 
     private Label hint(String key) {
         Label label = boundLabel(key, "hint");

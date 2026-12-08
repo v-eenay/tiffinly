@@ -4,23 +4,26 @@
  * as -ui-*. JavaFX CSS has no custom length variables, so spacing, radii and
  * type sizes live in the named classes below; change them here rather than in
  * a view, so every screen stays consistent.
+ *
+ * Direction (decided 2026-12-08): sunny canteen look - warm yellow surfaces,
+ * tomato accent, charcoal ink and a larger, friendlier type scale.
  */
 
 .root {
-    -ui-bg: #f5f4f1;
-    -ui-surface: #ffffff;
-    -ui-ink: #1d1c1a;
-    -ui-muted: #6b6862;
-    -ui-border: #e3e1da;
-    -ui-rail: #1f3a34;
-    -ui-rail-ink: #cbd6d2;
-    -ui-rail-active: #2e5c4e;
-    -ui-accent: #c2410c;
-    -ui-accent-soft: #fbeade;
+    -ui-bg: #fff6dc;
+    -ui-surface: #fffdf7;
+    -ui-ink: #33302b;
+    -ui-muted: #7a7266;
+    -ui-border: #eadfc2;
+    -ui-rail: #2b2723;
+    -ui-rail-ink: #e9e0ce;
+    -ui-rail-active: #e23d28;
+    -ui-accent: #e23d28;
+    -ui-accent-soft: #fde4df;
     -ui-warn: #b45309;
 
     -fx-font-family: "Segoe UI";
-    -fx-font-size: 13px;
+    -fx-font-size: 14px;
     -fx-background-color: -ui-bg;
 }
 
@@ -28,28 +31,28 @@
 
 .rail {
     -fx-background-color: -ui-rail;
-    -fx-padding: 16 12 12 12;
+    -fx-padding: 18 12 12 12;
     -fx-spacing: 2;
 }
 
 .rail-wordmark {
     -fx-text-fill: #ffffff;
-    -fx-font-size: 18px;
+    -fx-font-size: 21px;
     -fx-font-weight: bold;
-    -fx-padding: 0 0 16 8;
+    -fx-padding: 0 0 18 8;
 }
 
 .nav-button {
     -fx-background-color: transparent;
     -fx-alignment: center-left;
-    -fx-padding: 9 10 9 10;
-    -fx-background-radius: 8;
+    -fx-padding: 10 10 10 10;
+    -fx-background-radius: 9;
     -fx-graphic-text-gap: 10;
     -fx-cursor: hand;
 }
 
 .nav-button:hover {
-    -fx-background-color: derive(-ui-rail, 14%);
+    -fx-background-color: derive(-ui-rail, 18%);
 }
 
 .nav-button:selected {
@@ -57,13 +60,13 @@
 }
 
 .nav-icon {
-    -fx-font-size: 15px;
+    -fx-font-size: 16px;
     -fx-text-fill: -ui-rail-ink;
 }
 
 .nav-label {
     -fx-text-fill: -ui-rail-ink;
-    -fx-font-size: 13px;
+    -fx-font-size: 14px;
 }
 
 .nav-button:selected .nav-icon,
@@ -78,17 +81,17 @@
 
 .lang-button {
     -fx-background-color: transparent;
-    -fx-border-color: #45685b;
-    -fx-border-radius: 6;
-    -fx-background-radius: 6;
+    -fx-border-color: #5a5044;
+    -fx-border-radius: 7;
+    -fx-background-radius: 7;
     -fx-text-fill: -ui-rail-ink;
-    -fx-font-size: 12px;
-    -fx-padding: 4 9 4 9;
+    -fx-font-size: 13px;
+    -fx-padding: 5 10 5 10;
     -fx-cursor: hand;
 }
 
 .lang-button:hover {
-    -fx-border-color: #6d8f83;
+    -fx-border-color: #8b7f6e;
 }
 
 .lang-button:selected {
@@ -105,16 +108,17 @@
 
 .view-header {
     -fx-padding: 0 0 12 0;
+    -fx-spacing: 10;
 }
 
 .view-title {
-    -fx-font-size: 20px;
+    -fx-font-size: 24px;
     -fx-font-weight: bold;
     -fx-text-fill: -ui-ink;
 }
 
 .section-title {
-    -fx-font-size: 14px;
+    -fx-font-size: 16px;
     -fx-font-weight: bold;
     -fx-text-fill: -ui-ink;
 }
@@ -123,21 +127,48 @@
     -fx-background-color: -ui-accent-soft;
     -fx-text-fill: -ui-accent;
     -fx-background-radius: 20;
-    -fx-padding: 3 9 3 9;
-    -fx-font-size: 11px;
+    -fx-padding: 4 10 4 10;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
 }
 
 .hint {
     -fx-text-fill: -ui-muted;
-    -fx-font-size: 12px;
+    -fx-font-size: 13px;
 }
 
 .surface {
     -fx-background-color: -ui-surface;
-    -fx-background-radius: 12;
-    -fx-border-radius: 12;
+    -fx-background-radius: 14;
+    -fx-border-radius: 14;
     -fx-border-color: -ui-border;
-    -fx-padding: 14;
+    -fx-padding: 16;
+}
+
+.error-text {
+    -fx-text-fill: #b91c1c;
+    -fx-font-size: 13px;
+}
+
+/* Buttons ------------------------------------------------------------------ */
+
+.button {
+    -fx-background-color: -ui-surface;
+    -fx-border-color: -ui-border;
+    -fx-background-radius: 9;
+    -fx-border-radius: 9;
+    -fx-text-fill: -ui-ink;
+    -fx-font-size: 13px;
+    -fx-padding: 8 14 8 14;
+    -fx-cursor: hand;
+}
+
+.button:hover {
+    -fx-border-color: -ui-accent;
+}
+
+.button:disabled {
+    -fx-opacity: 0.45;
 }
 
 .placeholder {
@@ -163,8 +194,9 @@
 .category-button {
     -fx-background-color: transparent;
     -fx-text-fill: -ui-muted;
-    -fx-background-radius: 8;
-    -fx-padding: 6 12 6 12;
+    -fx-background-radius: 9;
+    -fx-padding: 7 14 7 14;
+    -fx-font-size: 14px;
     -fx-cursor: hand;
 }
 
@@ -176,6 +208,8 @@
     -fx-background-color: -ui-surface;
     -fx-text-fill: -ui-ink;
     -fx-font-weight: bold;
+    -fx-border-color: -ui-accent;
+    -fx-border-radius: 9;
 }
 
 .item-scroll {
@@ -186,9 +220,9 @@
 .item-button {
     -fx-background-color: -ui-surface;
     -fx-border-color: -ui-border;
-    -fx-border-radius: 10;
-    -fx-background-radius: 10;
-    -fx-padding: 10 12 10 12;
+    -fx-border-radius: 12;
+    -fx-background-radius: 12;
+    -fx-padding: 10 14 10 14;
     -fx-alignment: center-left;
     -fx-cursor: hand;
 }
@@ -198,19 +232,19 @@
 }
 
 .item-name {
-    -fx-font-size: 13px;
+    -fx-font-size: 14px;
     -fx-font-weight: bold;
     -fx-text-fill: -ui-ink;
 }
 
 .item-price {
-    -fx-font-size: 12px;
+    -fx-font-size: 13px;
     -fx-text-fill: -ui-muted;
 }
 
 .cart {
     -fx-spacing: 10;
-    -fx-padding: 14;
+    -fx-padding: 16;
 }
 
 .cart-lines {
@@ -218,36 +252,45 @@
 }
 
 .cart-line {
-    -fx-padding: 7 0 7 0;
+    -fx-padding: 8 6 8 6;
     -fx-border-color: transparent transparent -ui-border transparent;
     -fx-border-width: 0 0 1 0;
+    -fx-background-radius: 8;
+    -fx-cursor: hand;
+}
+
+.cart-line.selected-line {
+    -fx-background-color: -ui-accent-soft;
+    -fx-border-color: transparent;
 }
 
 .qty-button {
     -fx-background-color: -ui-bg;
     -fx-border-color: -ui-border;
-    -fx-background-radius: 6;
-    -fx-border-radius: 6;
-    -fx-min-width: 26;
-    -fx-min-height: 26;
-    -fx-font-size: 13px;
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-min-width: 28;
+    -fx-min-height: 28;
+    -fx-font-size: 14px;
+    -fx-padding: 0;
     -fx-cursor: hand;
 }
 
 .qty-value {
-    -fx-min-width: 22;
+    -fx-min-width: 24;
     -fx-alignment: center;
-    -fx-font-size: 13px;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
     -fx-text-fill: -ui-ink;
 }
 
 .total-label {
-    -fx-font-size: 13px;
+    -fx-font-size: 14px;
     -fx-text-fill: -ui-muted;
 }
 
 .total-value {
-    -fx-font-size: 24px;
+    -fx-font-size: 26px;
     -fx-font-weight: bold;
     -fx-text-fill: -ui-ink;
 }
@@ -260,11 +303,11 @@
 .pay-button {
     -fx-background-color: -ui-bg;
     -fx-border-color: -ui-border;
-    -fx-background-radius: 8;
-    -fx-border-radius: 8;
+    -fx-background-radius: 9;
+    -fx-border-radius: 9;
     -fx-text-fill: -ui-ink;
-    -fx-font-size: 12px;
-    -fx-padding: 5 10 5 10;
+    -fx-font-size: 13px;
+    -fx-padding: 6 12 6 12;
     -fx-cursor: hand;
 }
 
@@ -276,11 +319,12 @@
 
 .save-button {
     -fx-background-color: -ui-accent;
+    -fx-border-color: -ui-accent;
     -fx-text-fill: #ffffff;
-    -fx-font-size: 15px;
+    -fx-font-size: 16px;
     -fx-font-weight: bold;
-    -fx-padding: 12 16 12 16;
-    -fx-background-radius: 10;
+    -fx-padding: 13 16 13 16;
+    -fx-background-radius: 11;
     -fx-cursor: hand;
 }
 
@@ -288,20 +332,59 @@
     -fx-opacity: 0.45;
 }
 
+/* Token feedback ----------------------------------------------------------- */
+
+.token-card {
+    -fx-background-color: -ui-surface;
+    -fx-border-color: -ui-accent;
+    -fx-border-width: 2;
+    -fx-background-radius: 18;
+    -fx-border-radius: 18;
+    -fx-padding: 24 44 24 44;
+    -fx-spacing: 4;
+    -fx-alignment: center;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.18), 20, 0.1, 0, 6);
+}
+
+.token-label {
+    -fx-font-size: 14px;
+    -fx-text-fill: -ui-muted;
+}
+
+.token-value {
+    -fx-font-size: 68px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -ui-accent;
+}
+
+/* Cash --------------------------------------------------------------------- */
+
+.cash-pane {
+    -fx-spacing: 12;
+}
+
+.cash-value {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -ui-ink;
+}
+
 /* Tables (menu management) ------------------------------------------------- */
 
 .table-view {
     -fx-background-color: transparent;
     -fx-border-color: -ui-border;
-    -fx-border-radius: 8;
-    -fx-background-radius: 8;
+    -fx-border-radius: 9;
+    -fx-background-radius: 9;
+    -fx-font-size: 13px;
 }
 
 .table-view .column-header-background {
     -fx-background-color: -ui-bg;
 }
 
-.error-text {
-    -fx-text-fill: #b91c1c;
-    -fx-font-size: 12px;
+.table-view .column-header .label {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -ui-ink;
 }

@@ -8,12 +8,20 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.progyan.tiffinly.cash.CashService;
+import com.progyan.tiffinly.cash.CashSession;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -23,14 +31,14 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ToggleButton;
-import javafx.scene.layout.VBox;
+import javafx.scene.input.KeyEvent;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * The POS screen against a stub menu: only available categories get a tab, an
- * unavailable item stays visible but disabled, and the cart totals in paisa.
+ * The POS screen: only available categories get a tab, an unavailable item stays
+ * visible but disabled, the cart totals in paisa, and saving creates a demo order
+ * with a token because a cash session is open.
  */
 class PosViewTest {
 
@@ -39,6 +47,8 @@ class PosViewTest {
     private static final MenuItem MOMO = new MenuItem("i1", "c1", "Veg Momo", 8000, 0, true, false);
     private static final MenuItem TEA = new MenuItem("i2", "c1", "Milk Tea", 3000, 1, false, false);
     private static final MenuItem COFFEE = new MenuItem("i3", "c1", "Coffee", 4000, 2, true, false);
+    private static final CashSession SESSION = new CashSession("s1", LocalDate.of(2026, 12, 8),
+            "2026-12-08T09:15:00+05:45", "u1", 10000, null, null, null, null, null, null);
 
     @BeforeAll
     static void startToolkit() throws Exception {
@@ -54,96 +64,153 @@ class PosViewTest {
 
     @Test
     void hidesTheTabOfAnUnavailableCategoryAndDisablesUnavailableItems() throws Exception {
-        PosView view = open();
+        open();
         awaitFx("catalog loads", () -> view.lookupAll(".category-button").size() == 1);
 
         onFxThread(() -> {
-            assertEquals("Snacks", ((ToggleButton) view.lookup(".category-button")).getText(),
+            assertEquals("Snacks", ((javafx.scene.control.ToggleButton) view.lookup(".category-button")).getText(),
                     "only the available category gets a tab");
-            assertEquals(List.of("Veg Momo", "Milk Tea", "Coffee"), itemNames(view));
-            assertTrue(itemButton(view, "Milk Tea").isDisabled(),
+            assertEquals(List.of("Veg Momo", "Milk Tea", "Coffee"), itemNames());
+            assertTrue(itemButton("Milk Tea").isDisabled(),
                     "an unavailable item stays visible but cannot be added");
-            assertFalse(itemButton(view, "Veg Momo").isDisabled());
+            assertFalse(itemButton("Veg Momo").isDisabled());
         });
     }
 
     @Test
     void addsItemsToTheCartAndTotalsThem() throws Exception {
-        PosView view = open();
+        open();
         awaitFx("catalog loads", () -> view.lookupAll(".item-button").size() == 3);
 
-        onFxThread(() -> itemButton(view, "Veg Momo").fire());
-        onFxThread(() -> itemButton(view, "Veg Momo").fire());
+        onFxThread(() -> itemButton("Veg Momo").fire());
+        onFxThread(() -> itemButton("Veg Momo").fire());
 
         onFxThread(() -> {
             assertEquals(1, view.lookupAll(".cart-line").size(), "the same item stays one line");
-            assertEquals("2", quantityOf(view), "clicking again raises the quantity");
-            assertEquals("Rs 160.00", total(view).getText());
+            assertEquals("2", ((Label) view.lookup(".qty-value")).getText());
+            assertEquals("Rs 160.00", total().getText());
         });
 
-        onFxThread(() -> quantityButton(view, "\u2212").fire());
+        onFxThread(() -> quantityButton("\u2212").fire());
 
         onFxThread(() -> {
-            assertEquals("1", quantityOf(view));
-            assertEquals("Rs 80.00", total(view).getText());
+            assertEquals("1", ((Label) view.lookup(".qty-value")).getText());
+            assertEquals("Rs 80.00", total().getText());
         });
 
         onFxThread(() -> strings.setLocale(Locale.forLanguageTag("ne")));
 
-        onFxThread(() -> assertEquals("रू 80.00", total(view).getText(),
+        onFxThread(() -> assertEquals("रू 80.00", total().getText(),
                 "the total follows the language switch"));
     }
 
+    @Test
+    void savesADemoOrderAndShowsItsToken() throws Exception {
+        open();
+        awaitFx("catalog loads", () -> view.lookupAll(".item-button").size() == 3);
+
+        onFxThread(() -> itemButton("Veg Momo").fire());
+        onFxThread(() -> saveButton().fire());
+
+        awaitFx("demo order saved", () -> !demo.orders().isEmpty());
+
+        onFxThread(() -> {
+            assertEquals("001", demo.orders().getFirst().tokenLabel());
+            assertEquals(SESSION.id(), demo.orders().getFirst().sessionId(),
+                    "the demo order records the real open session");
+            assertEquals("001", ((Label) view.lookup(".token-value")).getText());
+            assertTrue(((Node) view.lookup(".token-card")).isVisible(), "the token is shown after saving");
+            assertEquals(0, view.lookupAll(".cart-line").size(), "the cart is cleared");
+            assertEquals("Rs 0.00", total().getText());
+        });
+    }
+
+    @Test
+    void digitsQuickAddAndThenBuildTheSelectedQuantity() throws Exception {
+        open();
+        awaitFx("catalog loads", () -> view.lookupAll(".item-button").size() == 3);
+
+        onFxThread(() -> view.handleKey(digit("2", javafx.scene.input.KeyCode.DIGIT2)));
+
+        onFxThread(() -> {
+            assertEquals("Coffee", ((Label) view.lookup(".item-name")).getText(),
+                    "with nothing selected, digits quick-add the available items in order");
+            assertEquals("1", ((Label) view.lookup(".qty-value")).getText());
+        });
+
+        onFxThread(() -> view.lookup(".cart-line").getOnMouseClicked().handle(null));
+        onFxThread(() -> view.handleKey(digit("5", javafx.scene.input.KeyCode.DIGIT5)));
+        onFxThread(() -> view.handleKey(digit("0", javafx.scene.input.KeyCode.DIGIT0)));
+
+        onFxThread(() -> assertEquals("50", ((Label) view.lookup(".qty-value")).getText(),
+                "digits build the selected line's quantity"));
+
+        onFxThread(() -> view.handleKey(new KeyEvent(
+                KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.BACK_SPACE,
+                false, false, false, false)));
+
+        onFxThread(() -> assertEquals("5", ((Label) view.lookup(".qty-value")).getText(),
+                "backspace drops the last typed digit"));
+    }
+
+    private static KeyEvent digit(String text, javafx.scene.input.KeyCode code) {
+        return new KeyEvent(KeyEvent.KEY_PRESSED, text, text, code, false, false, false, false);
+    }
+
+    private PosView view;
+    private DemoStore demo;
     private Strings strings;
 
-    private PosView open() throws Exception {
+    private void open() throws Exception {
         MenuService menu = mock(MenuService.class);
         when(menu.categories(false)).thenReturn(List.of(SNACKS, DRINKS));
         when(menu.items(false)).thenReturn(List.of(MOMO, TEA, COFFEE));
 
+        CashService cash = mock(CashService.class);
+        when(cash.currentSession()).thenReturn(Optional.of(SESSION));
+
+        demo = new DemoStore(
+                Path.of("target", "pos-demo", UUID.randomUUID() + ".tsv"), Clock.systemDefaultZone());
         strings = new Strings(Locale.ENGLISH);
+
         PosView[] holder = new PosView[1];
         onFxThread(() -> {
-            PosView view = new PosView(strings, menu);
+            PosView screen = new PosView(strings, menu, cash, demo);
             // A scene installs the skins, so ScrollPane content joins the graph.
-            new Scene(view, 1024, 700).getStylesheets().add(
+            new Scene(screen, 1024, 700).getStylesheets().add(
                     PosViewTest.class.getResource("/ui/app.css").toExternalForm());
-            view.applyCss();
-            view.layout();
-            holder[0] = view;
+            screen.applyCss();
+            screen.layout();
+            holder[0] = screen;
         });
-        return holder[0];
+        view = holder[0];
     }
 
-    private static List<String> itemNames(PosView view) {
+    private List<String> itemNames() {
         return view.lookupAll(".item-button").stream()
-                .map(node -> {
-                    VBox graphic = (VBox) ((Button) node).getGraphic();
-                    return ((Label) graphic.getChildren().getFirst()).getText();
-                })
+                .map(node -> ((Button) node).getText())
                 .toList();
     }
 
-    private static Button itemButton(PosView view, String name) {
+    private Button itemButton(String name) {
         return view.lookupAll(".item-button").stream()
                 .map(Button.class::cast)
-                .filter(button -> ((VBox) button.getGraphic()).getChildren().getFirst() instanceof Label label
-                        && label.getText().equals(name))
+                .filter(button -> name.equals(button.getText()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no item button: " + name));
     }
 
-    private static Label total(PosView view) {
+    private Button saveButton() {
+        return (Button) view.lookup(".save-button");
+    }
+
+    private Label total() {
         Label total = (Label) view.lookup(".total-value");
         assertNotNull(total, "the total should be on screen");
         return total;
     }
 
-    private static String quantityOf(PosView view) {
-        return ((Label) view.lookup(".qty-value")).getText();
-    }
-
-    private static Button quantityButton(PosView view, String text) {
+    private Button quantityButton(String text) {
         Node line = view.lookup(".cart-line");
         return ((Parent) line).lookupAll(".qty-button").stream()
                 .map(Button.class::cast)

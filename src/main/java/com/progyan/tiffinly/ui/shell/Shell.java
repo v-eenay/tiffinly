@@ -2,6 +2,8 @@ package com.progyan.tiffinly.ui.shell;
 
 import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.ui.demo.DemoPayment;
+import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.screen.CashView;
 import com.progyan.tiffinly.ui.screen.MenuView;
@@ -15,6 +17,7 @@ import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -39,6 +42,7 @@ public final class Shell {
     private final Strings strings;
     private final MenuService menuService;
     private final CashService cashService;
+    private final DemoStore demoStore;
     private final BorderPane root = new BorderPane();
     private final StackPane content = new StackPane();
     private final Map<ViewId, ToggleButton> navButtons = new EnumMap<>(ViewId.class);
@@ -46,10 +50,11 @@ public final class Shell {
 
     private ViewId current;
 
-    public Shell(Strings strings, MenuService menuService, CashService cashService) {
+    public Shell(Strings strings, MenuService menuService, CashService cashService, DemoStore demoStore) {
         this.strings = strings;
         this.menuService = menuService;
         this.cashService = cashService;
+        this.demoStore = demoStore;
 
         root.getStyleClass().add("shell");
         content.getStyleClass().add("content");
@@ -90,18 +95,43 @@ public final class Shell {
         current = id;
     }
 
-    /** Ctrl+1..Ctrl+7 select the seven screens. */
+    /**
+     * Ctrl+1..Ctrl+7 select the seven screens, and the POS keys work while it is on
+     * screen: Ctrl+Enter saves, F1-F5 pick a payment mode, digits/Esc follow the POS
+     * quantity rule.
+     */
     public void installShortcuts(Scene scene) {
         for (ViewId id : ViewId.values()) {
             scene.getAccelerators().put(
                     KeyCombination.keyCombination("Shortcut+" + id.digit()),
                     () -> select(id));
         }
+        scene.getAccelerators().put(
+                KeyCombination.keyCombination("Shortcut+Enter"), () -> onPos(PosView::saveFromKeyboard));
+        DemoPayment[] modes = DemoPayment.values();
+        for (int index = 0; index < modes.length; index++) {
+            DemoPayment mode = modes[index];
+            scene.getAccelerators().put(
+                    KeyCombination.keyCombination("F" + (index + 1)),
+                    () -> onPos(pos -> pos.selectPayment(mode)));
+        }
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (current != ViewId.POS || event.isControlDown() || event.isAltDown() || event.isMetaDown()) {
+                return;
+            }
+            onPos(pos -> pos.handleKey(event));
+        });
+    }
+
+    private void onPos(Consumer<PosView> action) {
+        if (current == ViewId.POS && views.get(ViewId.POS) instanceof PosView pos) {
+            action.accept(pos);
+        }
     }
 
     private Node createView(ViewId id) {
         return switch (id) {
-            case POS -> new PosView(strings, menuService);
+            case POS -> new PosView(strings, menuService, cashService, demoStore);
             case MENU -> new MenuView(strings, menuService);
             case CASH -> new CashView(strings, cashService);
             default -> new PlaceholderView(id, strings);

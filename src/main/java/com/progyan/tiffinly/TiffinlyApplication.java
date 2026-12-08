@@ -1,7 +1,9 @@
 package com.progyan.tiffinly;
 
 import com.progyan.tiffinly.cash.CashService;
+import com.progyan.tiffinly.common.config.AppSettings;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.shell.Shell;
 import javafx.application.Application;
@@ -14,6 +16,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
 import java.net.URL;
+import java.time.Clock;
 
 /**
  * Single entry point of the desktop application.
@@ -44,9 +47,13 @@ public class TiffinlyApplication extends Application {
     @Override
     public void start(Stage primaryStage) {
         Strings strings = new Strings();
+        AppSettings settings = context.getBean(AppSettings.class);
+        DemoStore demoStore = new DemoStore(
+                settings.resolvedDataDir().resolve("demo-state.tsv"), context.getBean(Clock.class));
         Shell shell = new Shell(strings,
                 context.getBean(MenuService.class),
-                context.getBean(CashService.class));
+                context.getBean(CashService.class),
+                demoStore);
 
         Scene scene = new Scene(shell.node(), 1024, 700);
         URL stylesheet = TiffinlyApplication.class.getResource("/ui/app.css");

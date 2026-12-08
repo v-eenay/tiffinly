@@ -5,6 +5,7 @@ import static org.mockito.Mockito.when;
 
 import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.menu.Category;
+import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.ui.i18n.Strings;
@@ -17,8 +18,13 @@ import javafx.scene.control.ToggleButton;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -127,13 +133,22 @@ class ShellNavigationTest {
     }
 
     private static Shell shellWithScene(Strings strings, MenuService menu) {
-        Shell shell = new Shell(strings, menu, mock(CashService.class));
+        Shell shell = new Shell(strings, menu, mock(CashService.class), demoStore());
         Scene scene = new Scene(shell.node(), 1024, 700);
         scene.getStylesheets().add(
                 ShellNavigationTest.class.getResource("/ui/app.css").toExternalForm());
         shell.node().applyCss();
         shell.node().layout();
         return shell;
+    }
+
+    private static DemoStore demoStore() {
+        try {
+            Path dir = Files.createDirectories(Path.of("target", "shell-test"));
+            return new DemoStore(dir.resolve(UUID.randomUUID() + ".tsv"), Clock.systemDefaultZone());
+        } catch (IOException failure) {
+            throw new IllegalStateException(failure);
+        }
     }
 
     private static int contentChildren(Shell shell) {
