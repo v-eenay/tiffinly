@@ -2,11 +2,14 @@ package com.progyan.tiffinly.ui.shell;
 
 import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.ui.board.BoardWindow;
 import com.progyan.tiffinly.ui.demo.DemoPayment;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.screen.CashView;
+import com.progyan.tiffinly.ui.screen.KitchenView;
 import com.progyan.tiffinly.ui.screen.MenuView;
+import com.progyan.tiffinly.ui.screen.OrdersView;
 import com.progyan.tiffinly.ui.screen.PlaceholderView;
 import com.progyan.tiffinly.ui.screen.PosView;
 import javafx.scene.Node;
@@ -43,6 +46,7 @@ public final class Shell {
     private final MenuService menuService;
     private final CashService cashService;
     private final DemoStore demoStore;
+    private final BoardWindow board;
     private final BorderPane root = new BorderPane();
     private final StackPane content = new StackPane();
     private final Map<ViewId, ToggleButton> navButtons = new EnumMap<>(ViewId.class);
@@ -55,6 +59,7 @@ public final class Shell {
         this.menuService = menuService;
         this.cashService = cashService;
         this.demoStore = demoStore;
+        this.board = new BoardWindow(strings, demoStore);
 
         root.getStyleClass().add("shell");
         content.getStyleClass().add("content");
@@ -96,9 +101,9 @@ public final class Shell {
     }
 
     /**
-     * Ctrl+1..Ctrl+7 select the seven screens, and the POS keys work while it is on
-     * screen: Ctrl+Enter saves, F1-F5 pick a payment mode, digits/Esc follow the POS
-     * quantity rule.
+     * Ctrl+1..Ctrl+7 select the seven screens, Ctrl+F focuses the Orders search, and
+     * the POS keys work while it is on screen: Ctrl+Enter saves, F1-F5 pick a payment
+     * mode, digits/Esc follow the POS quantity rule.
      */
     public void installShortcuts(Scene scene) {
         for (ViewId id : ViewId.values()) {
@@ -106,8 +111,13 @@ public final class Shell {
                     KeyCombination.keyCombination("Shortcut+" + id.digit()),
                     () -> select(id));
         }
-        scene.getAccelerators().put(
-                KeyCombination.keyCombination("Shortcut+Enter"), () -> onPos(PosView::saveFromKeyboard));
+        scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+Enter"),
+                () -> onPos(PosView::saveFromKeyboard));
+        scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+F"), () -> {
+            if (current == ViewId.ORDERS && views.get(ViewId.ORDERS) instanceof OrdersView orders) {
+                orders.focusSearch();
+            }
+        });
         DemoPayment[] modes = DemoPayment.values();
         for (int index = 0; index < modes.length; index++) {
             DemoPayment mode = modes[index];
@@ -132,10 +142,17 @@ public final class Shell {
     private Node createView(ViewId id) {
         return switch (id) {
             case POS -> new PosView(strings, menuService, cashService, demoStore);
+            case ORDERS -> new OrdersView(strings, demoStore, this::showBoard);
+            case KITCHEN -> new KitchenView(strings, demoStore);
             case MENU -> new MenuView(strings, menuService);
             case CASH -> new CashView(strings, cashService);
             default -> new PlaceholderView(id, strings);
         };
+    }
+
+    /** The customer ready board is its own stage, owned by the shell. */
+    private void showBoard() {
+        board.show(root.getScene() == null ? null : root.getScene().getWindow());
     }
 
     private Node rail() {

@@ -10,11 +10,11 @@ Decided with the business owner on 2026-12-08. The frontend is finished, and sho
 | POS | Real sellable catalog from the menu service, cart add/± and totals, payment chips, empty and load-failure states | Session gate, demo save with token feedback, keyboard shortcuts, cart kept across navigation, polish |
 | Menu | Real category/item management: create, rename, reorder, availability, archive with cascade, show-archived | Polish only |
 | Cash | Real open/close against the cash service, expected cash, warnings, closed summary | Polish and error-state review |
-| Orders | Placeholder | Active list with status filter, token/order-number search, ready/complete/cancel actions on demo orders |
-| Kitchen | Placeholder | Grid of large pending/preparing cards with big Preparing and Ready actions on demo orders |
+| Orders | Active demo orders with a status filter, token/order-number search, ready/complete/cancel actions; unpaid completion confirms and cancel asks for a reason. Reprint and Announce stay disabled | Polish only |
+| Kitchen | Grid of large pending/preparing demo cards with big Start preparing and Ready actions | Polish only |
 | Reports | Placeholder | Date presets plus a custom range, KPI tiles, payment-method table, CSV export of demo figures |
 | Settings | Placeholder | Real settings persisted to the `settings` table, language mirror, customer-display control, demo-data load/reset, hardware and backup actions visibly "not built" |
-| Customer ready board | Absent | Its own stage: newest-ready tokens, display limit, 10-second highlight, full-screen on a second monitor and a resizable window when only one is attached |
+| Customer ready board | Its own stage: newest-ready tokens, display limit, 10-second highlight, full-screen on a second monitor and a resizable window when only one is attached; opened from Orders | Polish and display hardware wiring |
 
 Beyond the demo: real order, token and payment persistence; printing, audio and display hardware; backup/restore; accounting-grade report queries; packaging.
 

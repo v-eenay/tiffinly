@@ -17,6 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import javafx.application.Platform;
 
 /**
  * The demo state behind the order screens: a cart, demo orders with tokens, and the
@@ -36,11 +38,20 @@ public final class DemoStore {
     private final Clock clock;
     private final List<DemoOrder> orders = new ArrayList<>();
     private final List<DemoLine> cart = new ArrayList<>();
+    private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     public DemoStore(Path file, Clock clock) {
         this.file = file;
         this.clock = clock;
         load();
+    }
+
+    /**
+     * Told after every change, so several screens can show the same demo orders.
+     * The listener is called on the FX thread; nothing here waits for it.
+     */
+    public void addListener(Runnable listener) {
+        listeners.add(listener);
     }
 
     public synchronized List<DemoOrder> orders() {
@@ -203,6 +214,16 @@ public final class DemoStore {
             Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException failure) {
             LOG.log(System.Logger.Level.WARNING, "could not save demo state to " + file, failure);
+        }
+        notifyChanged();
+    }
+
+    private void notifyChanged() {
+        if (listeners.isEmpty()) {
+            return;
+        }
+        for (Runnable listener : listeners) {
+            Platform.runLater(listener);
         }
     }
 
