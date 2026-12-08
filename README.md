@@ -5,9 +5,11 @@ Spring Boot, with SQLite as the local system of record.
 
 ## Status
 
-Skeleton, menu management and a POS that sells the real catalog are built.
-Orders, payments, cash sessions, reports, hardware and backup are not yet
-implemented, and saving an order is still disabled.
+Skeleton, menu management and cash sessions are built, and the POS sells the
+real catalog. The frontend is being finished next against a demo store, so
+Orders, Kitchen, Reports and the customer board can be shown before their
+backend exists; saving a real order, payments, hardware and backup are not
+implemented yet. See `wiki/frontend-plan.md`.
 
 ## Build and run
 

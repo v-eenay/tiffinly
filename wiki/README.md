@@ -1,6 +1,6 @@
 # Tiffinly technical wiki
 
-This is the implementation reference for the offline, single-computer school-canteen POS. A barebones skeleton exists (application lifecycle, SQLite configuration and the initial migration); features are not implemented yet.
+This is the implementation reference for the offline, single-computer school-canteen POS. The skeleton, menu management and cash sessions exist; the frontend is being finished first before the backend build order resumes, see the [frontend plan](frontend-plan.md).
 
 ## Start here
 
@@ -15,6 +15,7 @@ For implementation details, read [architecture](architecture.md), [service flows
 
 ## Feature references
 
+- [Frontend plan](frontend-plan.md): screen inventory, demo state and the order the frontend is finished in.
 - [POS and screens](ui.md): cashier, kitchen, navigation, shortcuts and UI states.
 - [Printer, audio and display](hardware.md): gateway contracts, queues, failure handling and recovery.
 - [Reports and CSV](reports.md): definitions, date semantics and query hazards.
