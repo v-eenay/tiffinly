@@ -128,7 +128,7 @@ public final class BoardWindow {
 
         VBox root = new VBox(28, header, tokens, empty);
         root.getStyleClass().add("board");
-        root.setAlignment(Pos.TOP_CENTER);
+        root.setAlignment(Pos.CENTER);
 
         Scene scene = new Scene(root, 900, 580);
         var stylesheet = BoardWindow.class.getResource("/ui/app.css");
@@ -195,7 +195,7 @@ public final class BoardWindow {
 
     private Label token(DemoOrder order, long now) {
         Label label = new Label(order.tokenLabel());
-        label.getStyleClass().add("board-token");
+        label.getStyleClass().addAll("board-token", "mono");
         Long until = highlightUntil.get(order.id());
         if (until != null && until > now) {
             label.getStyleClass().add("board-token-new");

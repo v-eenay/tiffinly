@@ -1,6 +1,8 @@
 package com.progyan.tiffinly.ui.screen;
 
 import com.progyan.tiffinly.ui.demo.DemoException;
+import com.progyan.tiffinly.ui.icons.Icon;
+import com.progyan.tiffinly.ui.icons.Lucide;
 import com.progyan.tiffinly.ui.demo.DemoOrder;
 import com.progyan.tiffinly.ui.demo.DemoPayment;
 import com.progyan.tiffinly.ui.demo.DemoStatus;
@@ -92,10 +94,11 @@ public final class OrdersView extends BorderPane {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Button reprint = unavailableButton("orders.reprint");
-        Button announce = unavailableButton("orders.announce");
+        Button reprint = unavailableButton("orders.reprint", Icon.PRINTER);
+        Button announce = unavailableButton("orders.announce", Icon.VOLUME);
         Button board = new Button();
         board.textProperty().bind(strings.bind("board.open"));
+        board.setGraphic(Lucide.icon(Icon.MONITOR, 16));
         board.getStyleClass().add("button");
         board.setOnAction(event -> openBoard.run());
 
@@ -105,9 +108,10 @@ public final class OrdersView extends BorderPane {
         return header;
     }
 
-    private Button unavailableButton(String key) {
+    private Button unavailableButton(String key, Icon icon) {
         Button button = new Button();
         button.textProperty().bind(strings.bind(key));
+        button.setGraphic(Lucide.icon(icon, 16));
         button.getStyleClass().add("button");
         button.setDisable(true);
         Tooltip note = new Tooltip();
@@ -128,11 +132,16 @@ public final class OrdersView extends BorderPane {
 
         table.getStyleClass().add("orders-table");
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        TableColumn<DemoOrder, String> orderNo = column("orders.orderNo", 175, DemoOrder::orderNo);
+        TableColumn<DemoOrder, String> total = column("orders.total", 105,
+                order -> strings.money(order.totalPaisa()));
+        orderNo.setStyle("-fx-font-family: 'IBM Plex Mono'; -fx-font-size: 12px;");
+        total.setStyle("-fx-font-family: 'IBM Plex Mono';");
         table.getColumns().setAll(List.of(
                 column("orders.token", 70, DemoOrder::tokenLabel),
-                column("orders.orderNo", 175, DemoOrder::orderNo),
+                orderNo,
                 column("orders.items", 280, OrdersView::itemsSummary),
-                column("orders.total", 105, order -> strings.money(order.totalPaisa())),
+                total,
                 column("orders.payment", 100, order -> strings.text(order.payment().labelKey())),
                 statusColumn()));
         table.getSelectionModel().selectedItemProperty().addListener((observable, previous, selected) -> {

@@ -138,7 +138,7 @@ public final class PosView extends BorderPane {
     }
 
     private Node tokenOverlay() {
-        tokenValue.getStyleClass().add("token-value");
+        tokenValue.getStyleClass().addAll("token-value", "mono");
         VBox card = new VBox(4, boundLabel("pos.token", "token-label"), tokenValue);
         card.getStyleClass().add("token-card");
         card.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
@@ -235,7 +235,7 @@ public final class PosView extends BorderPane {
 
     private Node itemButton(MenuItem item) {
         Label price = new Label(strings.money(item.pricePaisa()));
-        price.getStyleClass().add("item-price");
+        price.getStyleClass().addAll("item-price", "mono");
 
         Button button = new Button(item.name());
         button.setGraphic(price);
@@ -264,7 +264,7 @@ public final class PosView extends BorderPane {
         VBox.setVgrow(lines, Priority.ALWAYS);
 
         Label totalLabel = boundLabel("pos.total", "total-label");
-        totalValue.getStyleClass().add("total-value");
+        totalValue.getStyleClass().addAll("total-value", "mono");
         Region totalSpacer = new Region();
         HBox.setHgrow(totalSpacer, Priority.ALWAYS);
         HBox totalRow = new HBox(totalLabel, totalSpacer, totalValue);
@@ -319,7 +319,7 @@ public final class PosView extends BorderPane {
         name.getStyleClass().add("item-name");
         name.setWrapText(true);
         Label lineTotal = new Label(strings.money(line.lineTotalPaisa()));
-        lineTotal.getStyleClass().add("hint");
+        lineTotal.getStyleClass().addAll("hint", "mono");
 
         VBox text = new VBox(2, name, lineTotal);
 
@@ -331,7 +331,7 @@ public final class PosView extends BorderPane {
         minus.setOnAction(event -> change(line.itemId(), -1));
 
         Label quantityLabel = new Label(Integer.toString(line.quantity()));
-        quantityLabel.getStyleClass().add("qty-value");
+        quantityLabel.getStyleClass().addAll("qty-value", "mono");
 
         Button plus = new Button("+");
         plus.getStyleClass().add("qty-button");

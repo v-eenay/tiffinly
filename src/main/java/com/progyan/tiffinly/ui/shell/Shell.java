@@ -6,6 +6,7 @@ import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.board.BoardWindow;
 import com.progyan.tiffinly.ui.demo.DemoPayment;
 import com.progyan.tiffinly.ui.demo.DemoStore;
+import com.progyan.tiffinly.ui.icons.Lucide;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.screen.CashView;
 import com.progyan.tiffinly.ui.screen.KitchenView;
@@ -188,7 +189,7 @@ public final class Shell {
     }
 
     private ToggleButton navButton(ViewId id, ToggleGroup group) {
-        Label glyph = new Label(id.glyph());
+        Node glyph = Lucide.icon(id.icon(), 17);
         glyph.getStyleClass().add("nav-icon");
         Label text = new Label();
         text.textProperty().bind(strings.bind(id.labelKey()));

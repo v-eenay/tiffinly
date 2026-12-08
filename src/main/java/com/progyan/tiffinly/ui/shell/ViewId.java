@@ -1,28 +1,30 @@
 package com.progyan.tiffinly.ui.shell;
 
+import com.progyan.tiffinly.ui.icons.Icon;
+
 /**
  * The seven screens of the application, in rail order.
  *
- * <p>Each carries its resource-bundle label key, a rail glyph and the digit of
+ * <p>Each carries its resource-bundle label key, its Lucide icon and the digit of
  * its {@code Ctrl+&lt;digit&gt;} shortcut.
  */
 public enum ViewId {
 
-    POS("nav.pos", "\u25A6", 1),
-    ORDERS("nav.orders", "\u2630", 2),
-    KITCHEN("nav.kitchen", "\u2668", 3),
-    CASH("nav.cash", "\u20A8", 4),
-    REPORTS("nav.reports", "\u25A4", 5),
-    MENU("nav.menu", "\u2261", 6),
-    SETTINGS("nav.settings", "\u2699", 7);
+    POS("nav.pos", Icon.CART, 1),
+    ORDERS("nav.orders", Icon.CLIPBOARD_LIST, 2),
+    KITCHEN("nav.kitchen", Icon.CHEF_HAT, 3),
+    CASH("nav.cash", Icon.BANKNOTE, 4),
+    REPORTS("nav.reports", Icon.CHART_COLUMN, 5),
+    MENU("nav.menu", Icon.UTENSILS, 6),
+    SETTINGS("nav.settings", Icon.SETTINGS, 7);
 
     private final String labelKey;
-    private final String glyph;
+    private final Icon icon;
     private final int digit;
 
-    ViewId(String labelKey, String glyph, int digit) {
+    ViewId(String labelKey, Icon icon, int digit) {
         this.labelKey = labelKey;
-        this.glyph = glyph;
+        this.icon = icon;
         this.digit = digit;
     }
 
@@ -30,8 +32,8 @@ public enum ViewId {
         return labelKey;
     }
 
-    public String glyph() {
-        return glyph;
+    public Icon icon() {
+        return icon;
     }
 
     public int digit() {

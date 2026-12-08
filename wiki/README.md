@@ -16,6 +16,7 @@ For implementation details, read [architecture](architecture.md), [service flows
 ## Feature references
 
 - [Frontend plan](frontend-plan.md): screen inventory, demo state and the order the frontend is finished in.
+- [Design language](design.md): palette, typography, spacing, icons, components, UX rules and the per-screen checklist.
 - [POS and screens](ui.md): cashier, kitchen, navigation, shortcuts and UI states.
 - [Printer, audio and display](hardware.md): gateway contracts, queues, failure handling and recovery.
 - [Reports and CSV](reports.md): definitions, date semantics and query hazards.

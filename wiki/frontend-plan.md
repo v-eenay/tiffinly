@@ -6,7 +6,7 @@ Decided with the business owner on 2026-12-08. The frontend is finished, and sho
 
 | Screen | Built today | The demo pass adds |
 | --- | --- | --- |
-| Shell | Seven-entry rail, view swapping, `Ctrl+1`-`Ctrl+7`, English/Nepali switch, one stylesheet, 1024x700 | Warmer palette and larger type, shared button/card/empty-state styling, customer-board window management |
+| Shell | Seven-entry rail with Lucide icons, view swapping, `Ctrl+1`-`Ctrl+7`, English/Nepali switch, one token-based stylesheet, 1024x700 | Industrial-minimal polish, consistent shared component styling |
 | POS | Real sellable catalog from the menu service, cart add/± and totals, payment chips, empty and load-failure states | Session gate, demo save with token feedback, keyboard shortcuts, cart kept across navigation, polish |
 | Menu | Real category/item management: create, rename, reorder, availability, archive with cascade, show-archived | Polish only |
 | Cash | Real open/close against the cash service, expected cash, warnings, closed summary | Polish and error-state review |
@@ -30,7 +30,8 @@ Beyond the demo: real order, token and payment persistence; printing, audio and 
 | Reports | Presets (today, last 7 days, this month) plus a custom from/to range, KPI tiles, a payment-method table and a CSV button. Figures are demo data. |
 | Settings | Language, business name, business-day cutoff, receipt mode and footer, default payment mode, auto-print and auto-announce, display token count, backup folder and keep count — saved in the `settings` table. Test print, test announcement, test display and backup/restore stay visible but disabled with a "not built" note. |
 | Language | English by default. The rail switch stays for quick demos and Settings mirrors the same choice; switching applies immediately everywhere. |
-| Visual direction | Warmer canteen look: sunny yellow surfaces, tomato-red accent, charcoal ink, larger friendly type. Every colour and size still lives in the one stylesheet. |
+| Visual direction | Industrial Minimalism with editorial hospitality: graphite ink, herb-green accent, tandoor-orange attention colour, warm-mist background, IBM Plex Sans for text and IBM Plex Mono for money and tokens, Lucide icons, 8px spacing, 6–10px radii, subtle borders and no decoration. Recorded in [design](design.md). |
+| UX rules | Design around the cashier and receptionist workflow; POS and Kitchen first; fewer clicks, visible primary actions and information, keyboard shortcuts, feedback for every action, confirmations only for destructive or money-affecting actions, helpful empty states and plain-language errors. |
 | Customer ready board | Full-screen on a second monitor; a resizable window on the available screen when only one monitor is attached, so the board is demonstrable and never blocks POS. |
 | Shortcuts | All shortcuts from [POS and screens](ui.md#default-shortcuts) are built in this pass. Digits follow the context rule recorded in [open decisions](open-decisions.md). |
 | Window | 1024x700 default, resizable; the demo is also checked at 1366x768. |
@@ -47,11 +48,13 @@ Beyond the demo: real order, token and payment persistence; printing, audio and 
 
 ## Phases
 
-1. **Shell restyle.** New palette and type scale, shared card/button/hint/empty-state styling, consistent dialogs; verify 1024x700 and 1366x768.
-2. **Demo store and POS.** Store, token sequence, status rules, file persistence and reset; POS session gate, demo save with token feedback, cart across navigation, all shortcuts.
-3. **Orders, Kitchen and the customer board.** One store behind all three; filters, search and actions; board stage with display limit, highlight and single-monitor fallback.
-4. **Settings.** Settings service and persistence, language mirror, display control, demo-data load and reset, disabled hardware and backup actions.
-5. **Reports and polish.** Ranges, KPIs, payment table, CSV, Nepali parity, screenshots, final layout checks.
+1. **Shell restyle.** New palette and type scale, shared card/button/hint/empty-state styling, consistent dialogs; verify 1024x700 and 1366x768. Done.
+2. **Demo store and POS.** Store, token sequence, status rules, file persistence and reset; POS session gate, demo save with token feedback, cart across navigation, all shortcuts. Done.
+3. **Orders, Kitchen and the customer board.** One store behind all three; filters, search and actions; board stage with display limit, highlight and single-monitor fallback. Done.
+4. **Settings.** Settings service and persistence, language mirror, display control, demo-data reset, disabled hardware and backup actions. Done.
+5. **Design language.** Apply [design](design.md) across every screen: bundled IBM Plex fonts, Lucide icons, design tokens, 8px spacing, compact grid layouts and 6–10px radii; POS, Orders, Kitchen and the board checked at 1024x700 and 1366x768.
+6. **Reports.** Date presets plus a custom range, KPI tiles, payment-method table and CSV export of demo figures, styled with the same tokens and mono numerals.
+7. **Polish and walkthrough.** Nepali parity, empty and error states, final screenshots and one end-to-end run; close any layout or wording gaps the walkthrough finds.
 
 Exit criterion for the pass: every rail entry opens a working screen with no placeholder, and one walkthrough runs end to end — open session, sell with a token, see the order in Orders and Kitchen, mark ready, see the board, complete, close the session, read the reports, change settings and language.
 

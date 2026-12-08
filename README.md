@@ -26,4 +26,7 @@ and `TIFFINLY_DATA_DIR=<dir>` to point the database elsewhere.
 ## Design
 
 `wiki/` is the implementation reference (source rules, decisions, open
-questions). `initial-tech-docs/` holds the source specification the wiki cites.
+questions). `wiki/design.md` is the visual and interaction language: graphite,
+herb green and tandoor orange on warm mist, IBM Plex Sans and Mono, Lucide
+icons, 8px spacing and 6–10px radii. `initial-tech-docs/` holds the source
+specification the wiki cites.

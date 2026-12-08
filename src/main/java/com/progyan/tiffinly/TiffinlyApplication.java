@@ -7,6 +7,7 @@ import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.shell.Shell;
+import com.progyan.tiffinly.ui.style.Fonts;
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
@@ -62,6 +63,7 @@ public class TiffinlyApplication extends Application {
                 demoStore,
                 settingsService);
 
+        Fonts.load();
         Scene scene = new Scene(shell.node(), 1024, 700);
         URL stylesheet = TiffinlyApplication.class.getResource("/ui/app.css");
         if (stylesheet != null) {

@@ -100,7 +100,7 @@ public final class KitchenView extends BorderPane {
 
     private Node card(DemoOrder order) {
         Label token = new Label(order.tokenLabel());
-        token.getStyleClass().add("kitchen-token");
+        token.getStyleClass().addAll("kitchen-token", "mono");
 
         Label status = new Label(strings.text(
                 "status." + order.status().name().toLowerCase(Locale.ROOT)));

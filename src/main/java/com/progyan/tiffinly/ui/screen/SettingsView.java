@@ -7,6 +7,8 @@ import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.settings.SettingsSnapshot;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import com.progyan.tiffinly.ui.icons.Icon;
+import com.progyan.tiffinly.ui.icons.Lucide;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -188,6 +190,7 @@ public final class SettingsView extends BorderPane {
 
         Button board = new Button();
         board.textProperty().bind(strings.bind("settings.openBoard"));
+        board.setGraphic(Lucide.icon(Icon.MONITOR, 16));
         board.getStyleClass().add("button");
         board.setOnAction(event -> openBoard.run());
 
