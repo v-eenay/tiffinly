@@ -1,0 +1,184 @@
+package com.progyan.tiffinly.ui.shell;
+
+import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.ui.i18n.Strings;
+import com.progyan.tiffinly.ui.screen.MenuView;
+import com.progyan.tiffinly.ui.screen.PlaceholderView;
+import com.progyan.tiffinly.ui.screen.PosView;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.control.Label;
+import javafx.scene.control.Toggle;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+import java.util.EnumMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * The application shell: one content area, a left navigation rail of seven
+ * screens, and a language switch.
+ *
+ * <p>Selecting a rail entry swaps the view in place; views are created on first
+ * use and kept. Layout and wiring only, no business rules.
+ */
+public final class Shell {
+
+    private final Strings strings;
+    private final MenuService menuService;
+    private final BorderPane root = new BorderPane();
+    private final StackPane content = new StackPane();
+    private final Map<ViewId, ToggleButton> navButtons = new EnumMap<>(ViewId.class);
+    private final Map<ViewId, Node> views = new EnumMap<>(ViewId.class);
+
+    private ViewId current;
+
+    public Shell(Strings strings, MenuService menuService) {
+        this.strings = strings;
+        this.menuService = menuService;
+
+        root.getStyleClass().add("shell");
+        content.getStyleClass().add("content");
+
+        root.setLeft(rail());
+        root.setCenter(content);
+
+        select(initialView());
+    }
+
+    /**
+     * Development override only: {@code -Dtiffinly.ui.view=menu} opens that screen
+     * first, so a screen can be inspected without clicking through the rail.
+     */
+    private static ViewId initialView() {
+        String requested = System.getProperty("tiffinly.ui.view", "pos");
+        for (ViewId id : ViewId.values()) {
+            if (id.name().equalsIgnoreCase(requested)) {
+                return id;
+            }
+        }
+        return ViewId.POS;
+    }
+
+    public Parent node() {
+        return root;
+    }
+
+    /** The screen currently shown. */
+    public ViewId current() {
+        return current;
+    }
+
+    /** Show a screen and mark its rail entry selected. */
+    public void select(ViewId id) {
+        navButtons.get(id).setSelected(true);
+        content.getChildren().setAll(views.computeIfAbsent(id, this::createView));
+        current = id;
+    }
+
+    /** Ctrl+1..Ctrl+7 select the seven screens. */
+    public void installShortcuts(Scene scene) {
+        for (ViewId id : ViewId.values()) {
+            scene.getAccelerators().put(
+                    KeyCombination.keyCombination("Shortcut+" + id.digit()),
+                    () -> select(id));
+        }
+    }
+
+    private Node createView(ViewId id) {
+        return switch (id) {
+            case POS -> new PosView(strings, menuService);
+            case MENU -> new MenuView(strings, menuService);
+            default -> new PlaceholderView(id, strings);
+        };
+    }
+
+    private Node rail() {
+        VBox rail = new VBox();
+        rail.getStyleClass().add("rail");
+        rail.setPrefWidth(176);
+        rail.setMinWidth(176);
+
+        Label wordmark = new Label();
+        wordmark.textProperty().bind(strings.bind("app.title"));
+        wordmark.getStyleClass().add("rail-wordmark");
+
+        VBox nav = new VBox(2);
+        ToggleGroup navGroup = new ToggleGroup();
+        for (ViewId id : ViewId.values()) {
+            ToggleButton button = navButton(id, navGroup);
+            navButtons.put(id, button);
+            nav.getChildren().add(button);
+        }
+        onSelection(navGroup, selected -> select((ViewId) selected.getUserData()));
+        VBox.setVgrow(nav, Priority.ALWAYS);
+
+        rail.getChildren().addAll(wordmark, nav, languageBar());
+        return rail;
+    }
+
+    private ToggleButton navButton(ViewId id, ToggleGroup group) {
+        Label glyph = new Label(id.glyph());
+        glyph.getStyleClass().add("nav-icon");
+        Label text = new Label();
+        text.textProperty().bind(strings.bind(id.labelKey()));
+        text.getStyleClass().add("nav-label");
+
+        HBox graphic = new HBox(10, glyph, text);
+        ToggleButton button = new ToggleButton();
+        button.setGraphic(graphic);
+        button.setUserData(id);
+        button.setToggleGroup(group);
+        button.getStyleClass().add("nav-button");
+        button.setMaxWidth(Double.MAX_VALUE);
+        return button;
+    }
+
+    private Node languageBar() {
+        HBox bar = new HBox();
+        bar.getStyleClass().add("lang-bar");
+
+        ToggleGroup group = new ToggleGroup();
+        for (Locale locale : Strings.supported()) {
+            ToggleButton button = new ToggleButton();
+            button.textProperty().bind(strings.bind("lang." + locale.getLanguage()));
+            button.setUserData(locale);
+            button.setToggleGroup(group);
+            button.getStyleClass().add("lang-button");
+            if (locale.equals(strings.locale())) {
+                button.setSelected(true);
+            }
+            bar.getChildren().add(button);
+        }
+        onSelection(group, selected -> strings.setLocale((Locale) selected.getUserData()));
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        bar.getChildren().add(spacer);
+        return bar;
+    }
+
+    /**
+     * Run an action when a toggle is picked; a group whose selected toggle is
+     * cleared (clicking the active entry) keeps its previous selection instead.
+     */
+    private static void onSelection(ToggleGroup group, Consumer<Toggle> action) {
+        group.selectedToggleProperty().addListener((observable, previous, selected) -> {
+            if (selected == null) {
+                group.selectToggle(previous);
+            } else {
+                action.accept(selected);
+            }
+        });
+    }
+}

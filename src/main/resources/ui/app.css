@@ -1,0 +1,307 @@
+/* Tiffinly, single app-wide stylesheet.
+ *
+ * Colour tokens are JavaFX looked-up colours declared on .root and referenced
+ * as -ui-*. JavaFX CSS has no custom length variables, so spacing, radii and
+ * type sizes live in the named classes below; change them here rather than in
+ * a view, so every screen stays consistent.
+ */
+
+.root {
+    -ui-bg: #f5f4f1;
+    -ui-surface: #ffffff;
+    -ui-ink: #1d1c1a;
+    -ui-muted: #6b6862;
+    -ui-border: #e3e1da;
+    -ui-rail: #1f3a34;
+    -ui-rail-ink: #cbd6d2;
+    -ui-rail-active: #2e5c4e;
+    -ui-accent: #c2410c;
+    -ui-accent-soft: #fbeade;
+    -ui-warn: #b45309;
+
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+    -fx-background-color: -ui-bg;
+}
+
+/* Navigation rail ---------------------------------------------------------- */
+
+.rail {
+    -fx-background-color: -ui-rail;
+    -fx-padding: 16 12 12 12;
+    -fx-spacing: 2;
+}
+
+.rail-wordmark {
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+    -fx-padding: 0 0 16 8;
+}
+
+.nav-button {
+    -fx-background-color: transparent;
+    -fx-alignment: center-left;
+    -fx-padding: 9 10 9 10;
+    -fx-background-radius: 8;
+    -fx-graphic-text-gap: 10;
+    -fx-cursor: hand;
+}
+
+.nav-button:hover {
+    -fx-background-color: derive(-ui-rail, 14%);
+}
+
+.nav-button:selected {
+    -fx-background-color: -ui-rail-active;
+}
+
+.nav-icon {
+    -fx-font-size: 15px;
+    -fx-text-fill: -ui-rail-ink;
+}
+
+.nav-label {
+    -fx-text-fill: -ui-rail-ink;
+    -fx-font-size: 13px;
+}
+
+.nav-button:selected .nav-icon,
+.nav-button:selected .nav-label {
+    -fx-text-fill: #ffffff;
+}
+
+.lang-bar {
+    -fx-spacing: 6;
+    -fx-padding: 10 0 0 0;
+}
+
+.lang-button {
+    -fx-background-color: transparent;
+    -fx-border-color: #45685b;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-text-fill: -ui-rail-ink;
+    -fx-font-size: 12px;
+    -fx-padding: 4 9 4 9;
+    -fx-cursor: hand;
+}
+
+.lang-button:hover {
+    -fx-border-color: #6d8f83;
+}
+
+.lang-button:selected {
+    -fx-background-color: -ui-rail-active;
+    -fx-border-color: -ui-rail-active;
+    -fx-text-fill: #ffffff;
+}
+
+/* Shared view chrome ------------------------------------------------------- */
+
+.content {
+    -fx-padding: 18 20 18 20;
+}
+
+.view-header {
+    -fx-padding: 0 0 12 0;
+}
+
+.view-title {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -ui-ink;
+}
+
+.section-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -ui-ink;
+}
+
+.chip {
+    -fx-background-color: -ui-accent-soft;
+    -fx-text-fill: -ui-accent;
+    -fx-background-radius: 20;
+    -fx-padding: 3 9 3 9;
+    -fx-font-size: 11px;
+}
+
+.hint {
+    -fx-text-fill: -ui-muted;
+    -fx-font-size: 12px;
+}
+
+.surface {
+    -fx-background-color: -ui-surface;
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+    -fx-border-color: -ui-border;
+    -fx-padding: 14;
+}
+
+.placeholder {
+    -fx-spacing: 10;
+    -fx-alignment: top-left;
+}
+
+.scroll-pane {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+/* POS ---------------------------------------------------------------------- */
+
+.category-bar {
+    -fx-spacing: 6;
+}
+
+.category-button {
+    -fx-background-color: transparent;
+    -fx-text-fill: -ui-muted;
+    -fx-background-radius: 8;
+    -fx-padding: 6 12 6 12;
+    -fx-cursor: hand;
+}
+
+.category-button:hover {
+    -fx-text-fill: -ui-ink;
+}
+
+.category-button:selected {
+    -fx-background-color: -ui-surface;
+    -fx-text-fill: -ui-ink;
+    -fx-font-weight: bold;
+}
+
+.item-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+}
+
+.item-button {
+    -fx-background-color: -ui-surface;
+    -fx-border-color: -ui-border;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 10 12 10 12;
+    -fx-alignment: center-left;
+    -fx-cursor: hand;
+}
+
+.item-button:hover {
+    -fx-border-color: -ui-accent;
+}
+
+.item-name {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -ui-ink;
+}
+
+.item-price {
+    -fx-font-size: 12px;
+    -fx-text-fill: -ui-muted;
+}
+
+.cart {
+    -fx-spacing: 10;
+    -fx-padding: 14;
+}
+
+.cart-lines {
+    -fx-spacing: 2;
+}
+
+.cart-line {
+    -fx-padding: 7 0 7 0;
+    -fx-border-color: transparent transparent -ui-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.qty-button {
+    -fx-background-color: -ui-bg;
+    -fx-border-color: -ui-border;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-min-width: 26;
+    -fx-min-height: 26;
+    -fx-font-size: 13px;
+    -fx-cursor: hand;
+}
+
+.qty-value {
+    -fx-min-width: 22;
+    -fx-alignment: center;
+    -fx-font-size: 13px;
+    -fx-text-fill: -ui-ink;
+}
+
+.total-label {
+    -fx-font-size: 13px;
+    -fx-text-fill: -ui-muted;
+}
+
+.total-value {
+    -fx-font-size: 24px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -ui-ink;
+}
+
+.pay-bar {
+    -fx-hgap: 6;
+    -fx-vgap: 6;
+}
+
+.pay-button {
+    -fx-background-color: -ui-bg;
+    -fx-border-color: -ui-border;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-text-fill: -ui-ink;
+    -fx-font-size: 12px;
+    -fx-padding: 5 10 5 10;
+    -fx-cursor: hand;
+}
+
+.pay-button:selected {
+    -fx-background-color: -ui-rail;
+    -fx-border-color: -ui-rail;
+    -fx-text-fill: #ffffff;
+}
+
+.save-button {
+    -fx-background-color: -ui-accent;
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-padding: 12 16 12 16;
+    -fx-background-radius: 10;
+    -fx-cursor: hand;
+}
+
+.save-button:disabled {
+    -fx-opacity: 0.45;
+}
+
+/* Tables (menu management) ------------------------------------------------- */
+
+.table-view {
+    -fx-background-color: transparent;
+    -fx-border-color: -ui-border;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: -ui-bg;
+}
+
+.error-text {
+    -fx-text-fill: #b91c1c;
+    -fx-font-size: 12px;
+}

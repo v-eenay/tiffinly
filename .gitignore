@@ -1,0 +1,34 @@
+# Build output
+target/
+*.class
+
+# Local database and its SQLite sidecars
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Logs and crash dumps
+*.log
+logs/
+hs_err_pid*
+replay_pid*
+
+# IDE and editor state
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Local tooling / agent state
+.freebuff/
+
+# Secrets
+.env
+.env.local
+.dev.vars

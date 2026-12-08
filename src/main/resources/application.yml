@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: tiffinly
+  main:
+    web-application-type: none
+
+# Application settings. Runtime values (business name, cutoff, print/audio
+# options) live in the `settings` table; these keys only locate device-local
+# resources. Values can be overridden with TIFFINLY_DATA_DIR or
+# --tiffinly.data-dir=... .
+tiffinly:
+  data-dir: ${TIFFINLY_DATA_DIR:}
+  db-file: tiffinly.db
+  pool-size: 5
+
+logging:
+  level:
+    root: INFO
+    com.progyan.tiffinly: INFO

@@ -1,0 +1,73 @@
+package com.progyan.tiffinly;
+
+import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.ui.i18n.Strings;
+import com.progyan.tiffinly.ui.shell.Shell;
+import javafx.application.Application;
+import javafx.scene.Scene;
+import javafx.stage.Stage;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+
+import java.net.URL;
+
+/**
+ * Single entry point of the desktop application.
+ *
+ * <p>One JVM hosts both the JavaFX toolkit and the Spring application context.
+ * {@link #init()} boots Spring, {@link #start(Stage)} creates the initial
+ * window, and {@link #stop()} closes the context. Feature work is added as
+ * modules behind the package boundaries described in {@code wiki/architecture.md}.
+ */
+@SpringBootApplication
+@ConfigurationPropertiesScan
+public class TiffinlyApplication extends Application {
+
+    private ConfigurableApplicationContext context;
+
+    public static void main(String[] args) {
+        launch(args);
+    }
+
+    @Override
+    public void init() {
+        String[] args = getParameters().getRaw().toArray(new String[0]);
+        context = new SpringApplicationBuilder(TiffinlyApplication.class)
+                .headless(false)
+                .run(args);
+    }
+
+    @Override
+    public void start(Stage primaryStage) {
+        Strings strings = new Strings();
+        Shell shell = new Shell(strings, context.getBean(MenuService.class));
+
+        Scene scene = new Scene(shell.node(), 1024, 700);
+        URL stylesheet = TiffinlyApplication.class.getResource("/ui/app.css");
+        if (stylesheet != null) {
+            scene.getStylesheets().add(stylesheet.toExternalForm());
+        }
+        shell.installShortcuts(scene);
+
+        primaryStage.setTitle("Tiffinly");
+        primaryStage.setMinWidth(900);
+        primaryStage.setMinHeight(600);
+        primaryStage.setScene(scene);
+        primaryStage.show();
+    }
+
+    @Override
+    public void stop() {
+        if (context != null) {
+            context.close();
+        }
+    }
+
+    /** Exposed for tests and tooling that want to boot the context without a window. */
+    static ConfigurableApplicationContext runContext(String[] args) {
+        return SpringApplication.run(TiffinlyApplication.class, args);
+    }
+}

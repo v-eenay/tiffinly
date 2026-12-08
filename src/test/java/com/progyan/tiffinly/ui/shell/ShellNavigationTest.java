@@ -1,0 +1,172 @@
+package com.progyan.tiffinly.ui.shell;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.progyan.tiffinly.menu.Category;
+import com.progyan.tiffinly.menu.MenuItem;
+import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.ui.i18n.Strings;
+import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.control.Label;
+import javafx.scene.control.ToggleButton;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/**
+ * Shell behavior: seven rail entries, one view swapped at a time, and labels
+ * that follow the language switch.
+ */
+class ShellNavigationTest {
+
+    @BeforeAll
+    static void startToolkit() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        try {
+            Platform.startup(started::countDown);
+        } catch (IllegalStateException alreadyRunning) {
+            started.countDown();
+        }
+        assertTrue(started.await(15, TimeUnit.SECONDS), "JavaFX toolkit did not start");
+        Platform.setImplicitExit(false);
+    }
+
+    @Test
+    void everyScreenIsReachableAndSwapsTheContentArea() throws Exception {
+        onFxThread(() -> {
+            Shell shell = shellWithScene(new Strings(Locale.ENGLISH));
+
+            assertEquals(7, shell.node().lookupAll(".nav-button").size());
+
+            for (ViewId id : ViewId.values()) {
+                shell.select(id);
+                assertEquals(id, shell.current());
+                assertEquals(1, contentChildren(shell), "content should hold exactly one view");
+            }
+        });
+    }
+
+    @Test
+    void switchingLanguageRelabelsTheRail() throws Exception {
+        onFxThread(() -> {
+            Strings strings = new Strings(Locale.ENGLISH);
+            Shell shell = shellWithScene(strings);
+
+            assertTrue(navLabels(shell).contains("Orders"), navLabels(shell).toString());
+            assertEquals("Save order", strings.text("pos.save"));
+
+            Label total = (Label) shell.node().lookup(".total-value");
+            assertNotNull(total, "total should be on screen");
+            assertEquals("Rs 0.00", total.getText());
+
+            strings.setLocale(Locale.forLanguageTag("ne"));
+
+            assertTrue(navLabels(shell).contains("अर्डरहरू"), navLabels(shell).toString());
+            assertEquals("अर्डर सुरक्षित गर्नुहोस्", strings.text("pos.save"));
+            assertEquals("रू 190.00", strings.money(19000));
+            assertEquals("रू 0.00", total.getText(), "money on screen follows the language");
+        });
+    }
+
+    @Test
+    void thePosScreenShowsTheSellableCatalog() throws Exception {
+        MenuService menu = mock(MenuService.class);
+        when(menu.categories(false)).thenReturn(List.of(
+                new Category("c1", "Snacks", 0, true, false),
+                new Category("c2", "Drinks", 1, false, false)));
+        when(menu.items(false)).thenReturn(List.of(
+                new MenuItem("i1", "c1", "Veg Momo", 8000, 0, true, false)));
+
+        Shell[] shell = new Shell[1];
+        onFxThread(() -> shell[0] = shellWithScene(new Strings(Locale.ENGLISH), menu));
+        awaitFx(() -> shell[0].node().lookupAll(".category-button").size() == 1);
+
+        onFxThread(() -> {
+            assertEquals(ViewId.POS, shell[0].current());
+            assertEquals("Snacks", ((ToggleButton) shell[0].node().lookup(".category-button")).getText(),
+                    "the unavailable category has no tab");
+            assertEquals(1, shell[0].node().lookupAll(".item-button").size());
+            assertEquals(0, shell[0].node().lookupAll(".cart-line").size(), "the POS starts with an empty cart");
+        });
+    }
+
+    private static void awaitFx(BooleanSupplier condition) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            boolean[] ready = new boolean[1];
+            onFxThread(() -> ready[0] = condition.getAsBoolean());
+            if (ready[0]) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        fail("the menu did not load within 5s");
+    }
+
+    /**
+     * A shell attached to a scene and laid out, so skins exist: ScrollPane
+     * content and Labeled graphics only join the graph once a skin is installed.
+     */
+    private static Shell shellWithScene(Strings strings) {
+        return shellWithScene(strings, mock(MenuService.class));
+    }
+
+    private static Shell shellWithScene(Strings strings, MenuService menu) {
+        Shell shell = new Shell(strings, menu);
+        Scene scene = new Scene(shell.node(), 1024, 700);
+        scene.getStylesheets().add(
+                ShellNavigationTest.class.getResource("/ui/app.css").toExternalForm());
+        shell.node().applyCss();
+        shell.node().layout();
+        return shell;
+    }
+
+    private static int contentChildren(Shell shell) {
+        Node content = shell.node().lookup(".content");
+        assertNotNull(content, "content area should exist");
+        return ((Parent) content).getChildrenUnmodifiable().size();
+    }
+
+    private static List<String> navLabels(Shell shell) {
+        return shell.node().lookupAll(".nav-label").stream()
+                .map(node -> ((Label) node).getText())
+                .toList();
+    }
+
+    private static void onFxThread(ThrowingRunnable action) throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        Throwable[] failure = new Throwable[1];
+        Platform.runLater(() -> {
+            try {
+                action.run();
+            } catch (Throwable throwable) {
+                failure[0] = throwable;
+            } finally {
+                done.countDown();
+            }
+        });
+        assertTrue(done.await(15, TimeUnit.SECONDS), "FX task did not finish");
+        if (failure[0] != null) {
+            throw new AssertionError(failure[0]);
+        }
+    }
+
+    @FunctionalInterface
+    private interface ThrowingRunnable {
+        void run() throws Exception;
+    }
+}
