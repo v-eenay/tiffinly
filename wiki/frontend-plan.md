@@ -12,7 +12,7 @@ Decided with the business owner on 2026-12-08. The frontend is finished, and sho
 | Cash | Real open/close against the cash service, expected cash, warnings, closed summary | Polish and error-state review |
 | Orders | Active demo orders with a status filter, token/order-number search, ready/complete/cancel actions; unpaid completion confirms and cancel asks for a reason. Reprint and Announce stay disabled | Polish only |
 | Kitchen | Grid of large pending/preparing demo cards with big Start preparing and Ready actions | Polish only |
-| Reports | Placeholder | Date presets plus a custom range, KPI tiles, payment-method table, CSV export of demo figures |
+| Reports | Demo report over the demo orders: today, last 7 days, this month and a custom range, four KPI tiles, payment-method table and CSV export | Done in the demo pass |
 | Settings | Real branch settings persisted to the `settings` table: business name, cutoff, receipt mode and footer, default payment, auto-print/announce, display token count, backup folder and keep count; language mirror, customer-board control and demo-data reset. Test print/announce/display and backup/restore are disabled with a "not built" note | Polish only |
 | Customer ready board | Its own stage: newest-ready tokens, display limit, 10-second highlight, full-screen on a second monitor and a resizable window when only one is attached; opened from Orders | Polish and display hardware wiring |
 
@@ -53,7 +53,7 @@ Beyond the demo: real order, token and payment persistence; printing, audio and 
 3. **Orders, Kitchen and the customer board.** One store behind all three; filters, search and actions; board stage with display limit, highlight and single-monitor fallback. Done.
 4. **Settings.** Settings service and persistence, language mirror, display control, demo-data reset, disabled hardware and backup actions. Done.
 5. **Design language.** Apply [design](design.md) across every screen: bundled IBM Plex fonts, Lucide icons, design tokens, 8px spacing, compact grid layouts and 6–10px radii; POS, Orders, Kitchen and the board checked at 1024x700 and 1366x768.
-6. **Reports.** Date presets plus a custom range, KPI tiles, payment-method table and CSV export of demo figures, styled with the same tokens and mono numerals.
+6. **Reports.** Date presets plus a custom range, KPI tiles, payment-method table and CSV export of demo figures, styled with the same tokens and mono numerals. Done.
 7. **Polish and walkthrough.** Nepali parity, empty and error states, final screenshots and one end-to-end run; close any layout or wording gaps the walkthrough finds.
 
 Exit criterion for the pass: every rail entry opens a working screen with no placeholder, and one walkthrough runs end to end — open session, sell with a token, see the order in Orders and Kitchen, mark ready, see the board, complete, close the session, read the reports, change settings and language.

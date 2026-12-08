@@ -58,6 +58,11 @@ public final class DemoStore {
         return List.copyOf(orders);
     }
 
+    /** The demo business date: the date new tokens are numbered for. */
+    public synchronized LocalDate today() {
+        return LocalDate.now(clock);
+    }
+
     public synchronized List<DemoLine> cart() {
         return List.copyOf(cart);
     }

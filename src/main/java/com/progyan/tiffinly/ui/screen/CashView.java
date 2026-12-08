@@ -121,7 +121,7 @@ public final class CashView extends BorderPane {
                         row("cash.openingFloat", strings.money(session.openingFloatPaisa()))),
                 close);
         pane.getStyleClass().addAll("surface", "cash-pane");
-        pane.setMaxWidth(520);
+        pane.setMaxWidth(560);
         return pane;
     }
 
@@ -321,7 +321,7 @@ public final class CashView extends BorderPane {
         Label label = new Label();
         label.textProperty().bind(strings.bind(key));
         Label amount = new Label(value);
-        amount.getStyleClass().add("cash-value");
+        amount.getStyleClass().addAll("cash-value", "mono");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox line = new HBox(8, label, spacer, amount);

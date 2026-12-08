@@ -669,6 +669,45 @@
     -fx-padding: 16 0 0 0;
 }
 
+/* Reports ------------------------------------------------------------------ */
+
+.reports-toolbar {
+    -fx-spacing: 8;
+}
+
+.reports-kpis {
+    -fx-spacing: 16;
+}
+
+.kpi-tile {
+    -fx-background-color: -ui-surface;
+    -fx-border-color: -ui-border;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 16;
+    -fx-spacing: 4;
+}
+
+.kpi-label {
+    -fx-font-size: 12px;
+    -fx-font-weight: 500;
+    -fx-text-fill: -ui-muted;
+}
+
+.kpi-value {
+    -fx-font-size: 26px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -ui-ink;
+}
+
+.reports-status {
+    -fx-padding: 8 0 0 0;
+}
+
+.date-picker .text-field {
+    -fx-font-family: "IBM Plex Mono";
+}
+
 .text-field {
     -fx-background-color: -ui-surface;
     -fx-border-color: -ui-border;

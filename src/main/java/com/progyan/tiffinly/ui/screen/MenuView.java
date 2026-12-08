@@ -130,7 +130,7 @@ public final class MenuView extends BorderPane {
         Button moveCategoryDown = needsSelection("menu.moveDown", () -> moveCategory(1),
                 categoryTable.getSelectionModel().selectedItemProperty().isNull());
 
-        FlowPane firstRow = new FlowPane(6, 6,
+        FlowPane firstRow = new FlowPane(8, 8,
                 button("menu.newCategory", this::createCategory),
                 renameCategory, moveCategoryUp, moveCategoryDown);
 
@@ -140,21 +140,27 @@ public final class MenuView extends BorderPane {
         unarchiveCategoryButton.textProperty().bind(strings.bind("menu.unarchive"));
         unarchiveCategoryButton.setOnAction(event -> unarchiveCategory());
 
-        FlowPane secondRow = new FlowPane(6, 6,
+        FlowPane secondRow = new FlowPane(8, 8,
                 categoryAvailable, archiveCategoryButton, unarchiveCategoryButton);
 
-        VBox pane = new VBox(10, sectionTitle("menu.categories"), categoryTable, firstRow, secondRow);
+        VBox pane = new VBox(8, sectionTitle("menu.categories"), categoryTable, firstRow, secondRow);
         pane.getStyleClass().addAll("surface", "menu-pane");
-        pane.setPrefWidth(360);
-        pane.setMinWidth(300);
+        pane.setPrefWidth(320);
+        pane.setMinWidth(288);
         return pane;
     }
 
     private VBox itemPane() {
         itemTable.getStyleClass().add("item-table");
+        TableColumn<MenuItem, String> name = textColumn("menu.name", MenuItem::name);
+        name.setMinWidth(200);
+        TableColumn<MenuItem, String> price =
+                textColumn("menu.price", item -> strings.money(item.pricePaisa()));
+        price.setMinWidth(110);
+        price.setStyle("-fx-font-family: 'IBM Plex Mono'; -fx-alignment: center-right;");
         itemTable.getColumns().setAll(List.of(
-                textColumn("menu.name", MenuItem::name),
-                textColumn("menu.price", item -> strings.money(item.pricePaisa())),
+                name,
+                price,
                 flagColumn("menu.available", MenuItem::available),
                 flagColumn("menu.archived", MenuItem::archived)));
         itemTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
@@ -169,7 +175,7 @@ public final class MenuView extends BorderPane {
         Button moveItemUp = needsSelection("menu.moveUp", () -> moveItem(-1), noItemSelected);
         Button moveItemDown = needsSelection("menu.moveDown", () -> moveItem(1), noItemSelected);
 
-        FlowPane firstRow = new FlowPane(6, 6,
+        FlowPane firstRow = new FlowPane(8, 8,
                 needsSelection("menu.newItem", this::createItem,
                         categoryTable.getSelectionModel().selectedItemProperty().isNull()),
                 editItem, moveItemUp, moveItemDown);
@@ -180,9 +186,9 @@ public final class MenuView extends BorderPane {
         unarchiveItemButton.textProperty().bind(strings.bind("menu.unarchive"));
         unarchiveItemButton.setOnAction(event -> unarchiveItem());
 
-        FlowPane secondRow = new FlowPane(6, 6, itemAvailable, archiveItemButton, unarchiveItemButton);
+        FlowPane secondRow = new FlowPane(8, 8, itemAvailable, archiveItemButton, unarchiveItemButton);
 
-        VBox pane = new VBox(10, sectionTitle("menu.items"), itemTable, firstRow, secondRow);
+        VBox pane = new VBox(8, sectionTitle("menu.items"), itemTable, firstRow, secondRow);
         pane.getStyleClass().addAll("surface", "menu-pane");
         return pane;
     }

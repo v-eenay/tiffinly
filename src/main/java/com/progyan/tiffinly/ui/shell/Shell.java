@@ -14,6 +14,7 @@ import com.progyan.tiffinly.ui.screen.MenuView;
 import com.progyan.tiffinly.ui.screen.OrdersView;
 import com.progyan.tiffinly.ui.screen.PlaceholderView;
 import com.progyan.tiffinly.ui.screen.PosView;
+import com.progyan.tiffinly.ui.screen.ReportsView;
 import com.progyan.tiffinly.ui.screen.SettingsView;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -154,6 +155,7 @@ public final class Shell {
             case KITCHEN -> new KitchenView(strings, demoStore);
             case MENU -> new MenuView(strings, menuService);
             case CASH -> new CashView(strings, cashService);
+            case REPORTS -> new ReportsView(strings, demoStore);
             case SETTINGS -> new SettingsView(strings, settingsService, demoStore, this::showBoard);
             default -> new PlaceholderView(id, strings);
         };
