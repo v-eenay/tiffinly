@@ -13,7 +13,7 @@ Decided with the business owner on 2026-12-08. The frontend is finished, and sho
 | Orders | Active demo orders with a status filter, token/order-number search, ready/complete/cancel actions; unpaid completion confirms and cancel asks for a reason. Reprint and Announce stay disabled | Polish only |
 | Kitchen | Grid of large pending/preparing demo cards with big Start preparing and Ready actions | Polish only |
 | Reports | Placeholder | Date presets plus a custom range, KPI tiles, payment-method table, CSV export of demo figures |
-| Settings | Placeholder | Real settings persisted to the `settings` table, language mirror, customer-display control, demo-data load/reset, hardware and backup actions visibly "not built" |
+| Settings | Real branch settings persisted to the `settings` table: business name, cutoff, receipt mode and footer, default payment, auto-print/announce, display token count, backup folder and keep count; language mirror, customer-board control and demo-data reset. Test print/announce/display and backup/restore are disabled with a "not built" note | Polish only |
 | Customer ready board | Its own stage: newest-ready tokens, display limit, 10-second highlight, full-screen on a second monitor and a resizable window when only one is attached; opened from Orders | Polish and display hardware wiring |
 
 Beyond the demo: real order, token and payment persistence; printing, audio and display hardware; backup/restore; accounting-grade report queries; packaging.

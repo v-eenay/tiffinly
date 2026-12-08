@@ -23,6 +23,7 @@ import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.Duration;
+import java.util.function.IntSupplier;
 
 /**
  * The customer ready board: the newest ready tokens on their own stage.
@@ -34,13 +35,11 @@ import javafx.util.Duration;
  */
 public final class BoardWindow {
 
-    /** Tokens shown at once; the Settings display count arrives with the settings step. */
-    static final int DISPLAY_LIMIT = 6;
-
     private static final long HIGHLIGHT_MILLIS = 10_000;
 
     private final Strings strings;
     private final DemoStore demo;
+    private final IntSupplier displayLimit;
     private final TilePane tokens = new TilePane();
     private final Label empty = new Label();
     private final Map<String, Long> highlightUntil = new HashMap<>();
@@ -50,9 +49,10 @@ public final class BoardWindow {
     private Set<String> knownReady = new HashSet<>();
     private boolean firstRender = true;
 
-    public BoardWindow(Strings strings, DemoStore demo) {
+    public BoardWindow(Strings strings, DemoStore demo, IntSupplier displayLimit) {
         this.strings = strings;
         this.demo = demo;
+        this.displayLimit = displayLimit;
 
         tokens.getStyleClass().add("board-tokens");
         tokens.setPrefColumns(3);
@@ -95,8 +95,13 @@ public final class BoardWindow {
         }
         render();
         if (!stage.isShowing()) {
-            place(owner);
+            boolean fullScreen = place(owner);
             stage.show();
+            if (fullScreen) {
+                // Full screen after showing; setting it earlier can leave the stage
+                // on the owner's monitor instead of the second screen.
+                stage.setFullScreen(true);
+            }
             ticker.play();
         } else {
             stage.toFront();
@@ -140,7 +145,8 @@ public final class BoardWindow {
         stage.setOnHidden(event -> ticker.stop());
     }
 
-    private void place(Window owner) {
+    /** @return whether the board should go full screen on the second monitor */
+    private boolean place(Window owner) {
         List<Screen> screens = Screen.getScreens();
         Screen ownerScreen = screens.stream()
                 .filter(screen -> owner != null && screen.getBounds().contains(
@@ -158,17 +164,17 @@ public final class BoardWindow {
             stage.setY(bounds.getMinY());
             stage.setWidth(bounds.getWidth());
             stage.setHeight(bounds.getHeight());
-            stage.setFullScreen(true);
-        } else {
-            stage.setFullScreen(false);
-            stage.setWidth(900);
-            stage.setHeight(580);
-            stage.centerOnScreen();
+            return true;
         }
+        stage.setFullScreen(false);
+        stage.setWidth(900);
+        stage.setHeight(580);
+        stage.centerOnScreen();
+        return false;
     }
 
     private void render() {
-        List<DemoOrder> ready = readyOrders(demo, DISPLAY_LIMIT);
+        List<DemoOrder> ready = readyOrders(demo, Math.max(1, displayLimit.getAsInt()));
         long now = System.currentTimeMillis();
         Set<String> current = new HashSet<>();
         for (DemoOrder order : ready) {

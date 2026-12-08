@@ -3,6 +3,7 @@ package com.progyan.tiffinly;
 import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.common.config.AppSettings;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.shell.Shell;
@@ -17,6 +18,9 @@ import org.springframework.context.ConfigurableApplicationContext;
 
 import java.net.URL;
 import java.time.Clock;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Single entry point of the desktop application.
@@ -31,6 +35,7 @@ import java.time.Clock;
 public class TiffinlyApplication extends Application {
 
     private ConfigurableApplicationContext context;
+    private ExecutorService languageSaver;
 
     public static void main(String[] args) {
         launch(args);
@@ -46,14 +51,16 @@ public class TiffinlyApplication extends Application {
 
     @Override
     public void start(Stage primaryStage) {
-        Strings strings = new Strings();
+        SettingsService settingsService = context.getBean(SettingsService.class);
+        Strings strings = new Strings(Locale.forLanguageTag(settingsService.language()));
         AppSettings settings = context.getBean(AppSettings.class);
         DemoStore demoStore = new DemoStore(
                 settings.resolvedDataDir().resolve("demo-state.tsv"), context.getBean(Clock.class));
         Shell shell = new Shell(strings,
                 context.getBean(MenuService.class),
                 context.getBean(CashService.class),
-                demoStore);
+                demoStore,
+                settingsService);
 
         Scene scene = new Scene(shell.node(), 1024, 700);
         URL stylesheet = TiffinlyApplication.class.getResource("/ui/app.css");
@@ -67,10 +74,23 @@ public class TiffinlyApplication extends Application {
         primaryStage.setMinHeight(600);
         primaryStage.setScene(scene);
         primaryStage.show();
+
+        // The rail switch and Settings both change the language; store whichever is
+        // picked without blocking the FX thread.
+        languageSaver = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "language-saver");
+            thread.setDaemon(true);
+            return thread;
+        });
+        strings.localeProperty().addListener((observable, previous, current) ->
+                languageSaver.submit(() -> settingsService.saveLanguage(current.getLanguage())));
     }
 
     @Override
     public void stop() {
+        if (languageSaver != null) {
+            languageSaver.shutdownNow();
+        }
         if (context != null) {
             context.close();
         }

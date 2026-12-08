@@ -87,8 +87,9 @@ public final class KitchenView extends BorderPane {
                 .toList();
 
         if (orders.isEmpty()) {
-            Label empty = new Label();
-            empty.textProperty().bind(strings.bind("kitchen.empty"));
+            // Plain text, not a binding: a fresh label per render would leave a
+            // listener on the locale property each time.
+            Label empty = new Label(strings.text("kitchen.empty"));
             empty.getStyleClass().add("hint");
             empty.setWrapText(true);
             grid.getChildren().setAll(empty);
@@ -101,8 +102,7 @@ public final class KitchenView extends BorderPane {
         Label token = new Label(order.tokenLabel());
         token.getStyleClass().add("kitchen-token");
 
-        Label status = new Label();
-        status.textProperty().bind(strings.bind(
+        Label status = new Label(strings.text(
                 "status." + order.status().name().toLowerCase(Locale.ROOT)));
         status.getStyleClass().addAll(
                 "status-chip", "status-" + order.status().name().toLowerCase(Locale.ROOT));

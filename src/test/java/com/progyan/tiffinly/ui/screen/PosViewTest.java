@@ -13,6 +13,7 @@ import com.progyan.tiffinly.cash.CashSession;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import java.nio.file.Path;
@@ -113,6 +114,7 @@ class PosViewTest {
         onFxThread(() -> saveButton().fire());
 
         awaitFx("demo order saved", () -> !demo.orders().isEmpty());
+        awaitFx("token shown", () -> "001".equals(((Label) view.lookup(".token-value")).getText()));
 
         onFxThread(() -> {
             assertEquals("001", demo.orders().getFirst().tokenLabel());
@@ -175,7 +177,7 @@ class PosViewTest {
 
         PosView[] holder = new PosView[1];
         onFxThread(() -> {
-            PosView screen = new PosView(strings, menu, cash, demo);
+            PosView screen = new PosView(strings, menu, cash, demo, PaymentMode.CASH);
             // A scene installs the skins, so ScrollPane content joins the graph.
             new Scene(screen, 1024, 700).getStylesheets().add(
                     PosViewTest.class.getResource("/ui/app.css").toExternalForm());

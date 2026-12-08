@@ -83,7 +83,6 @@ public final class DemoStore {
         }
     }
 
-    /** Digits typed for a selected line; zero or less removes the line. */
     /** Changes an existing line by id, for the cart's +/- buttons. */
     public synchronized void change(String itemId, int delta) {
         for (int index = 0; index < cart.size(); index++) {

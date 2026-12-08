@@ -2,6 +2,7 @@ package com.progyan.tiffinly.ui.shell;
 
 import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.board.BoardWindow;
 import com.progyan.tiffinly.ui.demo.DemoPayment;
 import com.progyan.tiffinly.ui.demo.DemoStore;
@@ -12,6 +13,7 @@ import com.progyan.tiffinly.ui.screen.MenuView;
 import com.progyan.tiffinly.ui.screen.OrdersView;
 import com.progyan.tiffinly.ui.screen.PlaceholderView;
 import com.progyan.tiffinly.ui.screen.PosView;
+import com.progyan.tiffinly.ui.screen.SettingsView;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -46,6 +48,7 @@ public final class Shell {
     private final MenuService menuService;
     private final CashService cashService;
     private final DemoStore demoStore;
+    private final SettingsService settingsService;
     private final BoardWindow board;
     private final BorderPane root = new BorderPane();
     private final StackPane content = new StackPane();
@@ -54,12 +57,15 @@ public final class Shell {
 
     private ViewId current;
 
-    public Shell(Strings strings, MenuService menuService, CashService cashService, DemoStore demoStore) {
+    public Shell(Strings strings, MenuService menuService, CashService cashService,
+                 DemoStore demoStore, SettingsService settingsService) {
         this.strings = strings;
         this.menuService = menuService;
         this.cashService = cashService;
         this.demoStore = demoStore;
-        this.board = new BoardWindow(strings, demoStore);
+        this.settingsService = settingsService;
+        this.board = new BoardWindow(strings, demoStore,
+                () -> settingsService.current().displayMaxTokens());
 
         root.getStyleClass().add("shell");
         content.getStyleClass().add("content");
@@ -141,11 +147,13 @@ public final class Shell {
 
     private Node createView(ViewId id) {
         return switch (id) {
-            case POS -> new PosView(strings, menuService, cashService, demoStore);
+            case POS -> new PosView(strings, menuService, cashService, demoStore,
+                    settingsService.current().defaultPaymentMode());
             case ORDERS -> new OrdersView(strings, demoStore, this::showBoard);
             case KITCHEN -> new KitchenView(strings, demoStore);
             case MENU -> new MenuView(strings, menuService);
             case CASH -> new CashView(strings, cashService);
+            case SETTINGS -> new SettingsView(strings, settingsService, demoStore, this::showBoard);
             default -> new PlaceholderView(id, strings);
         };
     }
@@ -213,6 +221,15 @@ public final class Shell {
             bar.getChildren().add(button);
         }
         onSelection(group, selected -> strings.setLocale((Locale) selected.getUserData()));
+        // Mirror a language change made in Settings on the rail switch.
+        strings.localeProperty().addListener((observable, previous, current) -> {
+            for (Toggle toggle : group.getToggles()) {
+                if (toggle.getUserData().equals(current)) {
+                    toggle.setSelected(true);
+                    return;
+                }
+            }
+        });
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);

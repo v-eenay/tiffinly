@@ -1,0 +1,400 @@
+package com.progyan.tiffinly.ui.screen;
+
+import com.progyan.tiffinly.settings.PaymentMode;
+import com.progyan.tiffinly.settings.ReceiptMode;
+import com.progyan.tiffinly.settings.SettingsException;
+import com.progyan.tiffinly.settings.SettingsService;
+import com.progyan.tiffinly.settings.SettingsSnapshot;
+import com.progyan.tiffinly.ui.demo.DemoStore;
+import com.progyan.tiffinly.ui.i18n.Strings;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Function;
+import javafx.application.Platform;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Spinner;
+import javafx.scene.control.TextField;
+import javafx.scene.control.Toggle;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+import javafx.util.StringConverter;
+
+/**
+ * Settings: the branch settings stored in the {@code settings} table, the language
+ * mirror, the customer-display control and the demo-data reset.
+ *
+ * <p>Values load from the service's in-memory snapshot, so opening the screen never
+ * reads SQLite on the FX thread; saving runs off it. Hardware, backup and restore
+ * actions stay visible but disabled until their features exist.
+ */
+public final class SettingsView extends BorderPane {
+
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+
+    private final Strings strings;
+    private final SettingsService settings;
+    private final DemoStore demo;
+    private final Runnable openBoard;
+
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "settings-screen");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    private final TextField businessName = new TextField();
+    private final TextField cutoff = new TextField();
+    private final ChoiceBox<ReceiptMode> receiptMode = new ChoiceBox<>();
+    private final TextField receiptFooter = new TextField();
+    private final ChoiceBox<PaymentMode> defaultPayment = new ChoiceBox<>();
+    private final CheckBox printAuto = new CheckBox();
+    private final CheckBox announceAuto = new CheckBox();
+    private final Spinner<Integer> displayTokens = new Spinner<>(1, 30, 12);
+    private final TextField backupDir = new TextField();
+    private final Spinner<Integer> backupKeep = new Spinner<>(1, 365, 30);
+    private final ToggleGroup languageGroup = new ToggleGroup();
+    private final Label status = new Label();
+    private final Button saveButton = new Button();
+
+    public SettingsView(Strings strings, SettingsService settings, DemoStore demo, Runnable openBoard) {
+        this.strings = strings;
+        this.settings = settings;
+        this.demo = demo;
+        this.openBoard = openBoard;
+
+        businessName.setId("business-name");
+        cutoff.setId("day-cutoff");
+        receiptFooter.setId("receipt-footer");
+        displayTokens.setId("display-tokens");
+        backupDir.setId("backup-dir");
+        backupKeep.setId("backup-keep");
+        status.setId("settings-status");
+
+        getStyleClass().add("settings");
+        apply(settings.current());
+        setTop(header());
+        setCenter(form());
+        setBottom(actionBar());
+
+        strings.localeProperty().addListener((observable, previous, current) -> {
+            syncLanguage();
+            refreshChoiceTexts();
+        });
+    }
+
+    private void apply(SettingsSnapshot snapshot) {
+        businessName.setText(snapshot.businessName());
+        cutoff.setText(snapshot.businessDayCutoff().format(TIME));
+        receiptMode.getItems().setAll(ReceiptMode.values());
+        receiptMode.setValue(snapshot.receiptMode());
+        receiptFooter.setText(snapshot.receiptFooter());
+        defaultPayment.getItems().setAll(PaymentMode.values());
+        defaultPayment.setValue(snapshot.defaultPaymentMode());
+        printAuto.setSelected(snapshot.printAuto());
+        announceAuto.setSelected(snapshot.announceAuto());
+        displayTokens.getValueFactory().setValue(snapshot.displayMaxTokens());
+        backupDir.setText(snapshot.backupDir());
+        backupKeep.getValueFactory().setValue(snapshot.backupKeep());
+        refreshChoiceTexts();
+    }
+
+    private Node header() {
+        Label title = bound("nav.settings", "view-title");
+        HBox header = new HBox(10, title);
+        header.getStyleClass().add("view-header");
+        header.setAlignment(Pos.CENTER_LEFT);
+        return header;
+    }
+
+    private Node form() {
+        VBox content = new VBox(12,
+                languageSection(),
+                businessSection(),
+                paymentsSection(),
+                displaySection(),
+                backupSection(),
+                demoSection());
+        content.getStyleClass().add("settings-form");
+
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        return scroll;
+    }
+
+    private VBox languageSection() {
+        HBox choices = new HBox(6);
+        for (Locale locale : Strings.supported()) {
+            ToggleButton button = new ToggleButton();
+            button.textProperty().bind(strings.bind("lang." + locale.getLanguage()));
+            button.setUserData(locale);
+            button.setToggleGroup(languageGroup);
+            button.getStyleClass().add("filter-button");
+            if (locale.equals(strings.locale())) {
+                button.setSelected(true);
+            }
+            choices.getChildren().add(button);
+        }
+        languageGroup.selectedToggleProperty().addListener((observable, previous, selected) -> {
+            if (selected == null) {
+                languageGroup.selectToggle(previous);
+                return;
+            }
+            strings.setLocale((Locale) selected.getUserData());
+        });
+        return section("settings.language", choices, hint("settings.languageNote"));
+    }
+
+    private VBox businessSection() {
+        return section("settings.business",
+                field("settings.businessName", businessName),
+                field("settings.dayCutoff", cutoff),
+                field("settings.receiptMode", receiptMode),
+                field("settings.receiptFooter", receiptFooter));
+    }
+
+    private VBox paymentsSection() {
+        printAuto.textProperty().bind(strings.bind("settings.printAuto"));
+        announceAuto.textProperty().bind(strings.bind("settings.announceAuto"));
+        return section("settings.payments",
+                field("settings.defaultPayment", defaultPayment),
+                printAuto,
+                announceAuto,
+                hint("settings.paymentsNote"));
+    }
+
+    private VBox displaySection() {
+        displayTokens.setPrefWidth(110);
+        displayTokens.setEditable(false);
+
+        Button board = new Button();
+        board.textProperty().bind(strings.bind("settings.openBoard"));
+        board.getStyleClass().add("button");
+        board.setOnAction(event -> openBoard.run());
+
+        HBox row = new HBox(10, field("settings.displayMaxTokens", displayTokens), board);
+        row.setAlignment(Pos.BOTTOM_LEFT);
+        return section("settings.display", row, hint("settings.displayNote"));
+    }
+
+    private VBox backupSection() {
+        backupDir.setPrefColumnCount(28);
+        backupKeep.setPrefWidth(110);
+        backupKeep.setEditable(false);
+
+        HBox buttons = new HBox(8,
+                disabled("settings.backupNow"),
+                disabled("settings.restore"),
+                disabled("settings.testPrint"),
+                disabled("settings.testAnnounce"),
+                disabled("settings.testDisplay"));
+        buttons.setAlignment(Pos.CENTER_LEFT);
+        return section("settings.backup",
+                field("settings.backupDir", backupDir),
+                field("settings.backupKeep", backupKeep),
+                buttons,
+                hint("settings.notBuilt"));
+    }
+
+    private VBox demoSection() {
+        Button reset = new Button();
+        reset.textProperty().bind(strings.bind("settings.resetDemo"));
+        reset.getStyleClass().addAll("action-danger", "reset-demo");
+        reset.setOnAction(event -> askResetDemo());
+        return section("settings.demo", hint("settings.demoNote"), reset);
+    }
+
+    private Node actionBar() {
+        saveButton.textProperty().bind(strings.bind("settings.save"));
+        saveButton.getStyleClass().addAll("action-primary", "save-settings");
+        saveButton.setOnAction(event -> save());
+
+        status.getStyleClass().add("hint");
+        status.setWrapText(true);
+
+        HBox bar = new HBox(12, saveButton, status);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.getStyleClass().add("settings-actions");
+        return bar;
+    }
+
+    // --- saving ---------------------------------------------------------------
+
+    private void save() {
+        clearStatus();
+        LocalTime parsedCutoff;
+        try {
+            parsedCutoff = LocalTime.parse(cutoff.getText().trim(), TIME);
+        } catch (DateTimeParseException invalid) {
+            showError("settings.error.cutoffInvalid");
+            cutoff.requestFocus();
+            return;
+        }
+        SettingsSnapshot next = new SettingsSnapshot(
+                businessName.getText(),
+                parsedCutoff,
+                receiptMode.getValue() == null ? ReceiptMode.DETAILED : receiptMode.getValue(),
+                receiptFooter.getText(),
+                defaultPayment.getValue() == null ? PaymentMode.CASH : defaultPayment.getValue(),
+                printAuto.isSelected(),
+                announceAuto.isSelected(),
+                displayTokens.getValue() == null ? 0 : displayTokens.getValue(),
+                backupDir.getText(),
+                backupKeep.getValue() == null ? 0 : backupKeep.getValue());
+
+        saveButton.setDisable(true);
+        worker.submit(() -> {
+            try {
+                SettingsSnapshot saved = settings.save(next);
+                Platform.runLater(() -> {
+                    saveButton.setDisable(false);
+                    apply(saved);
+                    showSaved("settings.saved");
+                });
+            } catch (SettingsException failure) {
+                Platform.runLater(() -> {
+                    saveButton.setDisable(false);
+                    showError(keyOf(failure));
+                });
+            } catch (RuntimeException failure) {
+                Platform.runLater(() -> {
+                    saveButton.setDisable(false);
+                    showError("settings.error.generic");
+                });
+            }
+        });
+    }
+
+    private static String keyOf(SettingsException failure) {
+        return switch (failure.reason()) {
+            case NAME_REQUIRED -> "settings.error.nameRequired";
+            case TOKENS_INVALID -> "settings.error.tokensInvalid";
+            case KEEP_INVALID -> "settings.error.keepInvalid";
+            case LANGUAGE_UNSUPPORTED -> "settings.error.generic";
+        };
+    }
+
+    private void askResetDemo() {
+        ButtonType reset = new ButtonType(
+                strings.text("settings.resetDemo"), ButtonBar.ButtonData.OK_DONE);
+        ButtonType keep = new ButtonType(
+                strings.text("menu.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.initOwner(getScene() == null ? null : getScene().getWindow());
+        alert.setTitle(strings.text("settings.reset.title"));
+        alert.setHeaderText(strings.text("settings.reset.header"));
+        alert.getButtonTypes().setAll(reset, keep);
+        if (alert.showAndWait().filter(chosen -> chosen == reset).isPresent()) {
+            demo.reset();
+            showSaved("settings.demoReset.done");
+        }
+    }
+
+    // --- helpers --------------------------------------------------------------
+
+    private void syncLanguage() {
+        for (Toggle toggle : languageGroup.getToggles()) {
+            if (toggle.getUserData().equals(strings.locale())) {
+                toggle.setSelected(true);
+                return;
+            }
+        }
+    }
+
+    private void refreshChoiceTexts() {
+        localize(receiptMode, List.of(ReceiptMode.values()),
+                mode -> strings.text(mode == ReceiptMode.TOKEN_ONLY
+                        ? "settings.receiptMode.tokenOnly"
+                        : "settings.receiptMode.detailed"));
+        localize(defaultPayment, List.of(PaymentMode.values()),
+                mode -> strings.text("pay." + mode.name().toLowerCase(Locale.ROOT)));
+    }
+
+    private <T> void localize(ChoiceBox<T> box, List<T> values, Function<T, String> text) {
+        T selected = box.getValue();
+        box.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(T value) {
+                return value == null ? "" : text.apply(value);
+            }
+
+            @Override
+            public T fromString(String value) {
+                return null;
+            }
+        });
+        box.getItems().setAll(values);
+        box.setValue(selected);
+    }
+
+    private void showSaved(String key) {
+        status.getStyleClass().setAll("hint");
+        status.setText(strings.text(key));
+    }
+
+    private void showError(String key) {
+        status.getStyleClass().setAll("error-text");
+        status.setText(strings.text(key));
+    }
+
+    private void clearStatus() {
+        status.setText("");
+    }
+
+    private VBox section(String titleKey, Node... children) {
+        VBox box = new VBox(10);
+        box.getChildren().add(bound(titleKey, "section-title"));
+        box.getChildren().addAll(children);
+        box.getStyleClass().addAll("surface", "settings-section");
+        box.setMaxWidth(660);
+        return box;
+    }
+
+    private VBox field(String labelKey, Node control) {
+        VBox box = new VBox(4, bound(labelKey, "field-label"), control);
+        return box;
+    }
+
+    private Label hint(String key) {
+        Label label = bound(key, "hint");
+        label.setWrapText(true);
+        return label;
+    }
+
+    private Button disabled(String key) {
+        Button button = new Button();
+        button.textProperty().bind(strings.bind(key));
+        button.getStyleClass().add("button");
+        button.setDisable(true);
+        Tooltip note = new Tooltip();
+        note.textProperty().bind(strings.bind("settings.notBuilt"));
+        button.setTooltip(note);
+        return button;
+    }
+
+    private Label bound(String key, String styleClass) {
+        Label label = new Label();
+        label.textProperty().bind(strings.bind(key));
+        label.getStyleClass().add(styleClass);
+        return label;
+    }
+}

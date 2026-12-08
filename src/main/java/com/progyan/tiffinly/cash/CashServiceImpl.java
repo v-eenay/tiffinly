@@ -4,10 +4,11 @@ import com.progyan.tiffinly.audit.AuditService;
 import com.progyan.tiffinly.common.AppIdentity;
 import com.progyan.tiffinly.common.BusinessDay;
 import com.progyan.tiffinly.common.Ids;
+import com.progyan.tiffinly.settings.SettingsService;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
+
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Optional;
@@ -27,18 +28,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CashServiceImpl implements CashService {
 
-    /** Until the settings feature lands, the cutoff is the documented default. */
-    private static final LocalTime DEFAULT_CUTOFF = LocalTime.MIDNIGHT;
-
     private final JdbcCashRepository repository;
     private final AuditService audit;
     private final AppIdentity identity;
+    private final SettingsService settings;
     private final Clock clock;
 
-    CashServiceImpl(JdbcCashRepository repository, AuditService audit, AppIdentity identity, Clock clock) {
+    CashServiceImpl(JdbcCashRepository repository, AuditService audit, AppIdentity identity,
+                    SettingsService settings, Clock clock) {
         this.repository = repository;
         this.audit = audit;
         this.identity = identity;
+        this.settings = settings;
         this.clock = clock;
     }
 
@@ -130,7 +131,7 @@ public class CashServiceImpl implements CashService {
     }
 
     private LocalDate businessDate() {
-        return BusinessDay.dateFor(LocalDateTime.now(clock), DEFAULT_CUTOFF);
+        return BusinessDay.dateFor(LocalDateTime.now(clock), settings.current().businessDayCutoff());
     }
 
     private String now() {

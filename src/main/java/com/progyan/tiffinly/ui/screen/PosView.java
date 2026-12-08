@@ -6,6 +6,7 @@ import com.progyan.tiffinly.cash.CashSession;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.ui.demo.DemoLine;
 import com.progyan.tiffinly.ui.demo.DemoOrder;
 import com.progyan.tiffinly.ui.demo.DemoPayment;
@@ -83,21 +84,24 @@ public final class PosView extends BorderPane {
 
     private List<MenuItem> items = List.of();
     private Category shownCategory;
-    private DemoPayment payment = DemoPayment.CASH;
+    private DemoPayment payment;
     private String selectedItemId;
     private String quantityBuffer = "";
     private boolean saving;
 
-    public PosView(Strings strings, MenuService menu, CashService cash, DemoStore demo) {
+    public PosView(Strings strings, MenuService menu, CashService cash, DemoStore demo,
+                   PaymentMode defaultPayment) {
         this.strings = strings;
         this.menu = menu;
         this.cash = cash;
         this.demo = demo;
+        this.payment = DemoPayment.valueOf(defaultPayment.name());
 
         getStyleClass().add("pos");
         setTop(header());
         setCenter(new StackPane(body(), tokenOverlay()));
         strings.localeProperty().addListener((observable, previous, current) -> relabel());
+        demo.addListener(this::refreshCart);
         refreshCart();
         load();
     }

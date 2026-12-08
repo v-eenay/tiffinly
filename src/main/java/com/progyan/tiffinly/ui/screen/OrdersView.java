@@ -374,6 +374,10 @@ public final class OrdersView extends BorderPane {
                 case NOT_FOUND -> "orders.error.notFound";
                 case EMPTY_CART -> "orders.error.generic";
             }));
+            if (failure.reason() == DemoException.Reason.NOT_ALLOWED) {
+                alert.setContentText(String.format(strings.text("orders.error.currentStatus"),
+                        strings.text("status." + order.status().name().toLowerCase(Locale.ROOT))));
+            }
             alert.showAndWait();
         }
         render();

@@ -8,6 +8,10 @@ import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.settings.PaymentMode;
+import com.progyan.tiffinly.settings.ReceiptMode;
+import com.progyan.tiffinly.settings.SettingsService;
+import com.progyan.tiffinly.settings.SettingsSnapshot;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import javafx.application.Platform;
 import javafx.scene.Node;
@@ -22,6 +26,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -133,13 +138,21 @@ class ShellNavigationTest {
     }
 
     private static Shell shellWithScene(Strings strings, MenuService menu) {
-        Shell shell = new Shell(strings, menu, mock(CashService.class), demoStore());
+        Shell shell = new Shell(strings, menu, mock(CashService.class), demoStore(), settingsService());
         Scene scene = new Scene(shell.node(), 1024, 700);
         scene.getStylesheets().add(
                 ShellNavigationTest.class.getResource("/ui/app.css").toExternalForm());
         shell.node().applyCss();
         shell.node().layout();
         return shell;
+    }
+
+    private static SettingsService settingsService() {
+        SettingsService settings = mock(SettingsService.class);
+        when(settings.current()).thenReturn(new SettingsSnapshot(
+                "Tiffinly Canteen", LocalTime.MIDNIGHT, ReceiptMode.DETAILED, "",
+                PaymentMode.CASH, true, true, 12, "backups", 30));
+        return settings;
     }
 
     private static DemoStore demoStore() {

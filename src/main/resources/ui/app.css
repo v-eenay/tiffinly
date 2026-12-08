@@ -577,3 +577,23 @@
     -fx-font-size: 20px;
     -fx-text-fill: -ui-muted;
 }
+
+/* Settings ----------------------------------------------------------------- */
+
+.settings-form {
+    -fx-padding: 2 0 8 0;
+    -fx-spacing: 12;
+}
+
+.settings-section {
+    -fx-spacing: 10;
+}
+
+.field-label {
+    -fx-font-size: 13px;
+    -fx-text-fill: -ui-muted;
+}
+
+.settings-actions {
+    -fx-padding: 12 0 0 0;
+}
