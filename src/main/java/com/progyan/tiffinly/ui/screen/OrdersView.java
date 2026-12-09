@@ -271,12 +271,16 @@ public final class OrdersView extends BorderPane {
                 || order.orderNo().toLowerCase(Locale.ROOT).contains(needle);
     }
 
-    private Label placeholder() {
+    private Node placeholder() {
         boolean anyActive = demo.orders().stream().anyMatch(order -> order.status().active());
         Label label = new Label(strings.text(anyActive ? "orders.none" : "orders.empty"));
         label.getStyleClass().add("hint");
         label.setWrapText(true);
-        return label;
+        label.setMaxWidth(420);
+        VBox box = new VBox(label);
+        box.setAlignment(Pos.CENTER);
+        box.setPrefHeight(240);
+        return box;
     }
 
     private void updateActions() {

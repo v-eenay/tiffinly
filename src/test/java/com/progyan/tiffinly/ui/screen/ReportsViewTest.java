@@ -106,6 +106,20 @@ class ReportsViewTest {
         assertEquals(5, lines.size(), "header plus four non-cancelled orders");
     }
 
+    @Test
+    void anEmptyRangeShowsZerosAndTheNextStep() throws Exception {
+        Path dir = Files.createDirectories(
+                Path.of("target", "reports-test", UUID.randomUUID().toString()));
+        ReportsView view = open(new DemoStore(dir.resolve("demo-state.tsv"), CLOCK));
+
+        onFx(() -> {
+            assertEquals(List.of("0", "0", "Rs 0.00", "0"), kpiValues(view));
+            assertTrue(view.lookupAll(".hint").stream()
+                    .map(node -> ((Label) node).getText())
+                    .anyMatch("No orders in this range yet. Save an order on the POS."::equals));
+        });
+    }
+
     // --- fixtures -------------------------------------------------------------
 
     private static DemoStore store() throws IOException {

@@ -155,6 +155,31 @@ class PosViewTest {
                 "backspace drops the last typed digit"));
     }
 
+    @Test
+    void aCatalogFailureShowsAPlainRetryMessage() throws Exception {
+        MenuService menu = mock(MenuService.class);
+        when(menu.categories(false)).thenThrow(new IllegalStateException("database is locked"));
+        CashService cash = mock(CashService.class);
+        when(cash.currentSession()).thenReturn(Optional.of(SESSION));
+        DemoStore brokenDemo = new DemoStore(
+                Path.of("target", "pos-demo", UUID.randomUUID() + ".tsv"), Clock.systemDefaultZone());
+
+        PosView[] holder = new PosView[1];
+        onFxThread(() -> {
+            PosView screen = new PosView(new Strings(Locale.ENGLISH), menu, cash, brokenDemo,
+                    PaymentMode.CASH);
+            new Scene(screen, 1024, 700).getStylesheets().add(
+                    PosViewTest.class.getResource("/ui/app.css").toExternalForm());
+            screen.applyCss();
+            screen.layout();
+            holder[0] = screen;
+        });
+
+        awaitFx("load failure hint", () -> holder[0].lookupAll(".hint").stream()
+                .map(node -> ((Label) node).getText())
+                .anyMatch("Could not load the menu. Try again."::equals));
+    }
+
     private static KeyEvent digit(String text, javafx.scene.input.KeyCode code) {
         return new KeyEvent(KeyEvent.KEY_PRESSED, text, text, code, false, false, false, false);
     }

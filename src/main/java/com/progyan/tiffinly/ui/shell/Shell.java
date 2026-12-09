@@ -12,7 +12,6 @@ import com.progyan.tiffinly.ui.screen.CashView;
 import com.progyan.tiffinly.ui.screen.KitchenView;
 import com.progyan.tiffinly.ui.screen.MenuView;
 import com.progyan.tiffinly.ui.screen.OrdersView;
-import com.progyan.tiffinly.ui.screen.PlaceholderView;
 import com.progyan.tiffinly.ui.screen.PosView;
 import com.progyan.tiffinly.ui.screen.ReportsView;
 import com.progyan.tiffinly.ui.screen.SettingsView;
@@ -157,7 +156,6 @@ public final class Shell {
             case CASH -> new CashView(strings, cashService);
             case REPORTS -> new ReportsView(strings, demoStore);
             case SETTINGS -> new SettingsView(strings, settingsService, demoStore, this::showBoard);
-            default -> new PlaceholderView(id, strings);
         };
     }
 

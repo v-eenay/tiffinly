@@ -20,7 +20,9 @@ class BundlesTest {
         assertEquals("POS", english.getString("nav.pos"));
         assertEquals("बिक्री", nepali.getString("nav.pos"));
         assertNotEquals(english.getString("pos.total"), nepali.getString("pos.total"));
-        assertFalse(nepali.getString("placeholder.menu.body").isBlank());
+        assertFalse(nepali.getString("reports.empty").isBlank());
+        assertNotEquals(english.getString("reports.range.custom"),
+                nepali.getString("reports.range.custom"));
     }
 
     @Test

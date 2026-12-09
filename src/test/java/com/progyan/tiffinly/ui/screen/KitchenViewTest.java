@@ -67,6 +67,14 @@ class KitchenViewTest {
         awaitFx("the ready card leaves the grid", () -> view.lookupAll(".kitchen-card").size() == 1);
     }
 
+    @Test
+    void anEmptyKitchenSaysWhatToDoNext() throws Exception {
+        KitchenView view = open(store());
+        onFx(() -> assertTrue(view.lookupAll(".hint").stream()
+                .map(node -> ((javafx.scene.control.Label) node).getText())
+                .anyMatch("No orders are waiting in the kitchen."::equals)));
+    }
+
     private static DemoStore store() throws IOException {
         Path dir = Files.createDirectories(
                 Path.of("target", "kitchen-test", UUID.randomUUID().toString()));
