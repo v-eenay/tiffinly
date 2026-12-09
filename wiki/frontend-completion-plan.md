@@ -29,7 +29,8 @@ business rule.
 | Backup now, restore, retention | **Missing** | Disabled in `SettingsView` |
 | Printer, audio and display integration | **Missing** | `hardware/*` has only `package-info` |
 | Orders and tokens (create, status machine, daily tokens) | Real | `OrderService`, `TokenService`, `OrderServiceTest` |
-| Payment, refund and report services | **Missing** | `payments/`, `reports/` have only `package-info` |
+| Payment and refund ledger (pay, full refund, cash nets) | Real | `PaymentService`, `PaymentServiceTest` |
+| Report queries | **Missing** | `reports/` has only `package-info` |
 
 The database schema for orders, items, status history, payments, refunds, print jobs
 and audit already exists. The missing part is the service and repository layer, plus
@@ -70,6 +71,10 @@ Each package ends with a test that proves it, not with a screenshot alone.
 - Exit test: pay, refund, re-pay; cash and digital nets per `reports.md` fixture;
   concurrent duplicate pay or refund cannot create an invalid ledger; a cancelled
   order follows the decided rule; cash expectation uses the refund's own session.
+- **Done 2026-12-09.** `PaymentServiceTest` covers all five exit conditions: full
+  amount from the saved total, open-session rule, cancelled-order rule, append-only
+  rows after refund and re-pay, duplicated pay and refund races, and session-based
+  cash expectation with digital money excluded.
 
 ### P3. POS saves a real order
 
