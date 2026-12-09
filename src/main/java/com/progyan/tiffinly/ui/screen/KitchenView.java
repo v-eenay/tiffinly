@@ -130,7 +130,7 @@ public final class KitchenView extends BorderPane {
 
         Button ready = new Button();
         ready.textProperty().bind(strings.bind("kitchen.ready"));
-        ready.getStyleClass().addAll("kitchen-action", "kitchen-ready");
+        ready.getStyleClass().addAll("button", "kitchen-action", "kitchen-ready");
         ready.setMaxWidth(Double.MAX_VALUE);
         ready.setOnAction(event -> moveTo(order.id(), DemoStatus.READY));
 

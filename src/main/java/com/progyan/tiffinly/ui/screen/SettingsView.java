@@ -5,6 +5,7 @@ import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsException;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.settings.SettingsSnapshot;
+import com.progyan.tiffinly.ui.component.Dialogs;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.icons.Icon;
@@ -301,11 +302,11 @@ public final class SettingsView extends BorderPane {
                 strings.text("settings.resetDemo"), ButtonBar.ButtonData.OK_DONE);
         ButtonType keep = new ButtonType(
                 strings.text("menu.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE);
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-        alert.initOwner(getScene() == null ? null : getScene().getWindow());
-        alert.setTitle(strings.text("settings.reset.title"));
-        alert.setHeaderText(strings.text("settings.reset.header"));
+        Alert alert = Dialogs.alert(Alert.AlertType.CONFIRMATION,
+                getScene() == null ? null : getScene().getWindow(),
+                strings.text("settings.reset.title"), strings.text("settings.reset.header"));
         alert.getButtonTypes().setAll(reset, keep);
+        Dialogs.styleButton(alert.getDialogPane(), reset, "action-danger");
         if (alert.showAndWait().filter(chosen -> chosen == reset).isPresent()) {
             demo.reset();
             showSaved("settings.demoReset.done");

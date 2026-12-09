@@ -4,6 +4,7 @@ import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuException;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.ui.component.Dialogs;
 import com.progyan.tiffinly.ui.format.Money;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import java.util.List;
@@ -37,6 +38,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.Window;
 
 /**
  * Menu management: categories on the left, the selected category's items on the
@@ -76,6 +78,11 @@ public final class MenuView extends BorderPane {
         this.menu = menu;
 
         getStyleClass().add("menu");
+        for (Button button : List.of(categoryAvailable, itemAvailable,
+                archiveCategoryButton, unarchiveCategoryButton,
+                archiveItemButton, unarchiveItemButton)) {
+            button.getStyleClass().add("button");
+        }
         setTop(header());
         setCenter(body());
 
@@ -378,17 +385,13 @@ public final class MenuView extends BorderPane {
                     : "menu.error.generic";
         }
         String message = key;
-        Platform.runLater(() -> {
-            Alert alert = new Alert(Alert.AlertType.ERROR);
-            alert.setTitle(strings.text("menu.error.title"));
-            alert.setHeaderText(strings.text(message));
-            alert.getDialogPane().setMinWidth(360);
-            alert.showAndWait();
-        });
+        Platform.runLater(() -> Dialogs.alert(Alert.AlertType.ERROR, owner(),
+                strings.text("menu.error.title"), strings.text(message)).showAndWait());
     }
 
     private Optional<String> askName(String titleKey, String promptKey, String initial) {
         TextField field = new TextField(initial);
+        field.getStyleClass().add("text-field");
         VBox content = new VBox(8, new Label(strings.text(promptKey)), field);
         content.setPadding(new Insets(12));
 
@@ -403,6 +406,8 @@ public final class MenuView extends BorderPane {
     private Optional<ItemInput> askItem(String titleKey, String initialName, String initialPrice) {
         TextField name = new TextField(initialName);
         TextField price = new TextField(initialPrice);
+        name.getStyleClass().add("text-field");
+        price.getStyleClass().add("text-field");
         Label error = new Label();
         error.getStyleClass().add("error-text");
         error.setWrapText(true);
@@ -454,25 +459,23 @@ public final class MenuView extends BorderPane {
 
     /** A modal dialog owned by this screen; Save and Cancel are its only buttons. */
     private <T> Dialog<T> dialog(String titleKey, ButtonType save, Node content) {
-        Dialog<T> dialog = new Dialog<>();
-        dialog.initOwner(getScene() == null ? null : getScene().getWindow());
-        dialog.setTitle(strings.text(titleKey));
-        dialog.getDialogPane().setContent(content);
-        dialog.getDialogPane().setMinWidth(360);
-        dialog.getDialogPane().getButtonTypes().addAll(
-                save, new ButtonType(strings.text("menu.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE));
-        return dialog;
+        return Dialogs.form(owner(), strings.text(titleKey), content, save,
+                Dialogs.cancel(strings.text("menu.cancel")), "action-primary");
     }
 
     private boolean confirm(String titleKey, String headerKey) {
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-        alert.setTitle(strings.text(titleKey));
-        alert.setHeaderText(strings.text(headerKey));
+        Alert alert = Dialogs.alert(Alert.AlertType.CONFIRMATION, owner(),
+                strings.text(titleKey), strings.text(headerKey));
         alert.setContentText(strings.text("menu.archiveCascadeNote"));
         ButtonType yes = new ButtonType(strings.text("menu.yes"), ButtonBar.ButtonData.OK_DONE);
         ButtonType no = new ButtonType(strings.text("menu.no"), ButtonBar.ButtonData.CANCEL_CLOSE);
         alert.getButtonTypes().setAll(yes, no);
+        Dialogs.styleButton(alert.getDialogPane(), yes, "action-danger");
         return alert.showAndWait().filter(chosen -> chosen == yes).isPresent();
+    }
+
+    private Window owner() {
+        return getScene() == null ? null : getScene().getWindow();
     }
 
     private Category selectedCategory() {
@@ -496,6 +499,7 @@ public final class MenuView extends BorderPane {
     private Button button(String key, Runnable action) {
         Button button = new Button();
         button.textProperty().bind(strings.bind(key));
+        button.getStyleClass().add("button");
         button.setOnAction(event -> action.run());
         return button;
     }

@@ -1,5 +1,6 @@
 package com.progyan.tiffinly.ui.screen;
 
+import com.progyan.tiffinly.ui.component.Dialogs;
 import com.progyan.tiffinly.ui.demo.DemoException;
 import com.progyan.tiffinly.ui.icons.Icon;
 import com.progyan.tiffinly.ui.icons.Lucide;
@@ -37,6 +38,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.Window;
 
 /**
  * Orders, running on the shared demo store: active orders only, with a status
@@ -122,7 +124,7 @@ public final class OrdersView extends BorderPane {
 
     private Node body() {
         search.setPromptText(strings.text("orders.search.prompt"));
-        search.getStyleClass().add("order-search");
+        search.getStyleClass().addAll("text-field", "order-search");
         search.setPrefColumnCount(20);
         search.textProperty().addListener((observable, previous, current) -> render());
         HBox.setHgrow(search, Priority.ALWAYS);
@@ -221,15 +223,15 @@ public final class OrdersView extends BorderPane {
 
     private Node actionBar() {
         readyButton.textProperty().bind(strings.bind("orders.markReady"));
-        readyButton.getStyleClass().addAll("action-primary", "mark-ready");
+        readyButton.getStyleClass().addAll("button", "action-primary", "mark-ready");
         readyButton.setOnAction(event -> moveTo(DemoStatus.READY));
 
         completeButton.textProperty().bind(strings.bind("orders.complete"));
-        completeButton.getStyleClass().addAll("action-primary", "complete-order");
+        completeButton.getStyleClass().addAll("button", "action-primary", "complete-order");
         completeButton.setOnAction(event -> askComplete());
 
         cancelButton.textProperty().bind(strings.bind("orders.cancel"));
-        cancelButton.getStyleClass().addAll("action-danger", "cancel-order");
+        cancelButton.getStyleClass().addAll("button", "action-danger", "cancel-order");
         cancelButton.setOnAction(event -> askCancel());
 
         HBox actions = new HBox(8, readyButton, completeButton, cancelButton);
@@ -319,11 +321,11 @@ public final class OrdersView extends BorderPane {
                 strings.text("orders.confirm.yes"), ButtonBar.ButtonData.OK_DONE);
         ButtonType keep = new ButtonType(
                 strings.text("orders.confirm.no"), ButtonBar.ButtonData.CANCEL_CLOSE);
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-        alert.initOwner(getScene() == null ? null : getScene().getWindow());
-        alert.setTitle(strings.text("orders.confirm.unpaidTitle"));
-        alert.setHeaderText(strings.text("orders.confirm.unpaidHeader"));
+        Alert alert = Dialogs.alert(Alert.AlertType.CONFIRMATION, owner(),
+                strings.text("orders.confirm.unpaidTitle"),
+                strings.text("orders.confirm.unpaidHeader"));
         alert.getButtonTypes().setAll(complete, keep);
+        Dialogs.styleButton(alert.getDialogPane(), complete, "action-primary");
         return alert.showAndWait().filter(chosen -> chosen == complete).isPresent();
     }
 
@@ -333,7 +335,7 @@ public final class OrdersView extends BorderPane {
             return;
         }
         TextField reason = new TextField();
-        reason.getStyleClass().add("cancel-reason");
+        reason.getStyleClass().addAll("text-field", "cancel-reason");
         Label error = new Label(strings.text("orders.cancel.reasonRequired"));
         error.getStyleClass().add("error-text");
         error.setVisible(false);
@@ -348,13 +350,8 @@ public final class OrdersView extends BorderPane {
 
         ButtonType cancel = new ButtonType(
                 strings.text("orders.cancel"), ButtonBar.ButtonData.OK_DONE);
-        Dialog<String> dialog = new Dialog<>();
-        dialog.initOwner(getScene() == null ? null : getScene().getWindow());
-        dialog.setTitle(strings.text("orders.cancel.title"));
-        dialog.getDialogPane().setContent(form);
-        dialog.getDialogPane().setMinWidth(380);
-        dialog.getDialogPane().getButtonTypes().addAll(
-                cancel, new ButtonType(strings.text("menu.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE));
+        Dialog<String> dialog = Dialogs.form(owner(), strings.text("orders.cancel.title"), form,
+                cancel, Dialogs.cancel(strings.text("menu.cancel")), "action-danger");
 
         Node okButton = dialog.getDialogPane().lookupButton(cancel);
         okButton.addEventFilter(ActionEvent.ACTION, event -> {
@@ -379,14 +376,12 @@ public final class OrdersView extends BorderPane {
             demo.setStatus(order.id(), next);
             selectedId = next.active() ? order.id() : null;
         } catch (DemoException failure) {
-            Alert alert = new Alert(Alert.AlertType.ERROR);
-            alert.initOwner(getScene() == null ? null : getScene().getWindow());
-            alert.setTitle(strings.text("orders.error.title"));
-            alert.setHeaderText(strings.text(switch (failure.reason()) {
-                case NOT_ALLOWED -> "orders.error.notAllowed";
-                case NOT_FOUND -> "orders.error.notFound";
-                case EMPTY_CART -> "orders.error.generic";
-            }));
+            Alert alert = Dialogs.alert(Alert.AlertType.ERROR, owner(),
+                    strings.text("orders.error.title"), strings.text(switch (failure.reason()) {
+                        case NOT_ALLOWED -> "orders.error.notAllowed";
+                        case NOT_FOUND -> "orders.error.notFound";
+                        case EMPTY_CART -> "orders.error.generic";
+                    }));
             if (failure.reason() == DemoException.Reason.NOT_ALLOWED) {
                 alert.setContentText(String.format(strings.text("orders.error.currentStatus"),
                         strings.text("status." + order.status().name().toLowerCase(Locale.ROOT))));
@@ -394,6 +389,10 @@ public final class OrdersView extends BorderPane {
             alert.showAndWait();
         }
         render();
+    }
+
+    private Window owner() {
+        return getScene() == null ? null : getScene().getWindow();
     }
 
     private Label boundLabel(String key, String styleClass) {

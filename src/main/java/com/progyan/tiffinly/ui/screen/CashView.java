@@ -4,6 +4,7 @@ import com.progyan.tiffinly.cash.CashException;
 import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.cash.CashSession;
 import com.progyan.tiffinly.cash.ClosePreview;
+import com.progyan.tiffinly.ui.component.Dialogs;
 import com.progyan.tiffinly.ui.format.Money;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import java.time.OffsetDateTime;
@@ -27,6 +28,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.Window;
 
 /**
  * Cash: open the day's session with its float, close it against a counted drawer, and
@@ -110,7 +112,7 @@ public final class CashView extends BorderPane {
     private Node openPane(CashSession session) {
         Button close = new Button();
         close.textProperty().bind(strings.bind("cash.close"));
-        close.getStyleClass().add("cash-close");
+        close.getStyleClass().addAll("button", "cash-close");
         close.setOnAction(event -> closeSession(session));
 
         VBox pane = new VBox(12,
@@ -144,7 +146,7 @@ public final class CashView extends BorderPane {
     private Node openForm() {
         floatField.setPromptText("0.00");
         floatField.setPrefColumnCount(8);
-        floatField.getStyleClass().add("cash-float");
+        floatField.getStyleClass().addAll("text-field", "cash-float");
 
         Label floatLabel = new Label();
         floatLabel.textProperty().bind(strings.bind("cash.openingFloat"));
@@ -155,7 +157,7 @@ public final class CashView extends BorderPane {
 
         Button open = new Button();
         open.textProperty().bind(strings.bind("cash.open"));
-        open.getStyleClass().add("cash-open");
+        open.getStyleClass().addAll("button", "action-primary", "cash-open");
         open.setOnAction(event -> submitOpenSession());
 
         HBox formRow = new HBox(8, floatLabel, floatField, open);
@@ -204,8 +206,9 @@ public final class CashView extends BorderPane {
     private void askClose(ClosePreview preview) {
         TextField counted = new TextField();
         counted.setPromptText("0.00");
-        counted.getStyleClass().add("cash-counted");
+        counted.getStyleClass().addAll("text-field", "cash-counted");
         TextField note = new TextField();
+        note.getStyleClass().add("text-field");
 
         Label error = new Label();
         error.getStyleClass().add("error-text");
@@ -227,13 +230,8 @@ public final class CashView extends BorderPane {
         form.setPadding(new Insets(12));
 
         ButtonType save = new ButtonType(strings.text("menu.save"), ButtonBar.ButtonData.OK_DONE);
-        Dialog<String> dialog = new Dialog<>();
-        dialog.initOwner(getScene() == null ? null : getScene().getWindow());
-        dialog.setTitle(strings.text("cash.close.title"));
-        dialog.getDialogPane().setContent(form);
-        dialog.getDialogPane().setMinWidth(380);
-        dialog.getDialogPane().getButtonTypes().addAll(
-                save, new ButtonType(strings.text("menu.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE));
+        Dialog<String> dialog = Dialogs.form(owner(), strings.text("cash.close.title"), form,
+                save, Dialogs.cancel(strings.text("menu.cancel")), "action-primary");
 
         Node saveButton = dialog.getDialogPane().lookupButton(save);
         saveButton.addEventFilter(ActionEvent.ACTION, event -> {
@@ -317,6 +315,10 @@ public final class CashView extends BorderPane {
         return strings.money(paisa == null ? 0 : paisa);
     }
 
+    private Window owner() {
+        return getScene() == null ? null : getScene().getWindow();
+    }
+
     private Node row(String key, String value) {
         Label label = new Label();
         label.textProperty().bind(strings.bind(key));
@@ -358,12 +360,7 @@ public final class CashView extends BorderPane {
                     : "cash.error.generic";
         }
         String message = key;
-        Platform.runLater(() -> {
-            Alert alert = new Alert(Alert.AlertType.ERROR);
-            alert.setTitle(strings.text("cash.error.title"));
-            alert.setHeaderText(strings.text(message));
-            alert.getDialogPane().setMinWidth(360);
-            alert.showAndWait();
-        });
+        Platform.runLater(() -> Dialogs.alert(Alert.AlertType.ERROR, owner(),
+                strings.text("cash.error.title"), strings.text(message)).showAndWait());
     }
 }

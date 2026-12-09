@@ -7,6 +7,7 @@ import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.settings.PaymentMode;
+import com.progyan.tiffinly.ui.component.Dialogs;
 import com.progyan.tiffinly.ui.demo.DemoLine;
 import com.progyan.tiffinly.ui.demo.DemoOrder;
 import com.progyan.tiffinly.ui.demo.DemoPayment;
@@ -43,6 +44,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
+import javafx.stage.Window;
 import javafx.util.Duration;
 
 /**
@@ -72,7 +74,7 @@ public final class PosView extends BorderPane {
         return thread;
     });
 
-    private final HBox categoryBar = new HBox();
+    private final FlowPane categoryBar = new FlowPane(8, 8);
     private final TilePane itemGrid = new TilePane();
     private final VBox cartLines = new VBox();
     private final Label emptyHint = new Label();
@@ -178,6 +180,8 @@ public final class PosView extends BorderPane {
         for (Category category : categories) {
             ToggleButton tab = new ToggleButton(category.name());
             tab.getStyleClass().add("category-button");
+            // Keep the full category name; the bar is the first thing a cashier reads.
+            tab.setMinWidth(Region.USE_PREF_SIZE);
             tab.setToggleGroup(group);
             tab.setUserData(category);
             tabs.add(tab);
@@ -271,7 +275,7 @@ public final class PosView extends BorderPane {
         totalRow.setAlignment(Pos.CENTER_LEFT);
 
         saveButton.textProperty().bind(strings.bind("pos.save"));
-        saveButton.getStyleClass().add("save-button");
+        saveButton.getStyleClass().addAll("button", "save-button");
         saveButton.setMaxWidth(Double.MAX_VALUE);
         saveButton.setDisable(true);
         saveButton.setOnAction(event -> save());
@@ -420,6 +424,7 @@ public final class PosView extends BorderPane {
     /** No open session: open one with the typed float, then continue the save. */
     private void askOpenSession() {
         TextField floatField = new TextField();
+        floatField.getStyleClass().add("text-field");
         VBox content = new VBox(8,
                 new Label(strings.text("cash.open.hint")),
                 new Label(strings.text("cash.openingFloat")),
@@ -570,13 +575,12 @@ public final class PosView extends BorderPane {
     }
 
     private void askClearCart() {
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-        alert.initOwner(getScene() == null ? null : getScene().getWindow());
-        alert.setTitle(strings.text("pos.clear.title"));
-        alert.setHeaderText(strings.text("pos.clear.header"));
+        Alert alert = Dialogs.alert(Alert.AlertType.CONFIRMATION, owner(),
+                strings.text("pos.clear.title"), strings.text("pos.clear.header"));
         ButtonType yes = new ButtonType(strings.text("menu.yes"), ButtonBar.ButtonData.OK_DONE);
         ButtonType no = new ButtonType(strings.text("menu.no"), ButtonBar.ButtonData.CANCEL_CLOSE);
         alert.getButtonTypes().setAll(yes, no);
+        Dialogs.styleButton(alert.getDialogPane(), yes, "action-danger");
         if (alert.showAndWait().filter(chosen -> chosen == yes).isPresent()) {
             demo.clearCart();
             quantityBuffer = "";
@@ -595,22 +599,18 @@ public final class PosView extends BorderPane {
         } catch (ArithmeticException | NumberFormatException invalid) {
             // fall through to the message
         }
-        Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.setTitle(strings.text("cash.error.title"));
-        alert.setHeaderText(strings.text("cash.error.floatInvalid"));
-        alert.showAndWait();
+        Dialogs.alert(Alert.AlertType.ERROR, owner(), strings.text("cash.error.title"),
+                strings.text("cash.error.floatInvalid")).showAndWait();
         return null;
     }
 
     private Dialog<String> dialog(String titleKey, ButtonType save, Node content) {
-        Dialog<String> dialog = new Dialog<>();
-        dialog.initOwner(getScene() == null ? null : getScene().getWindow());
-        dialog.setTitle(strings.text(titleKey));
-        dialog.getDialogPane().setContent(content);
-        dialog.getDialogPane().setMinWidth(360);
-        dialog.getDialogPane().getButtonTypes().addAll(
-                save, new ButtonType(strings.text("menu.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE));
-        return dialog;
+        return Dialogs.form(owner(), strings.text(titleKey), content, save,
+                Dialogs.cancel(strings.text("menu.cancel")), "action-primary");
+    }
+
+    private Window owner() {
+        return getScene() == null ? null : getScene().getWindow();
     }
 
     private void report(RuntimeException failure) {
@@ -623,13 +623,8 @@ public final class PosView extends BorderPane {
                     case ALREADY_CLOSED -> "cash.error.alreadyClosed";
                 }
                 : "pos.error.save";
-        Platform.runLater(() -> {
-            Alert alert = new Alert(Alert.AlertType.ERROR);
-            alert.setTitle(strings.text("pos.error.title"));
-            alert.setHeaderText(strings.text(key));
-            alert.getDialogPane().setMinWidth(360);
-            alert.showAndWait();
-        });
+        Platform.runLater(() -> Dialogs.alert(Alert.AlertType.ERROR, owner(),
+                strings.text("pos.error.title"), strings.text(key)).showAndWait());
     }
 
     private Label hint(String key) {
