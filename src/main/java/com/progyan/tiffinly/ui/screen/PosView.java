@@ -6,14 +6,18 @@ import com.progyan.tiffinly.cash.CashSession;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.orders.Order;
+import com.progyan.tiffinly.orders.OrderCommand;
+import com.progyan.tiffinly.orders.OrderException;
+import com.progyan.tiffinly.orders.OrderLineRequest;
+import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.settings.PaymentMode;
+import com.progyan.tiffinly.ui.CartLine;
+import com.progyan.tiffinly.ui.CartModel;
+import com.progyan.tiffinly.ui.PaymentChoice;
 import com.progyan.tiffinly.ui.component.Dialogs;
 import com.progyan.tiffinly.ui.component.EmptyState;
 import com.progyan.tiffinly.ui.component.Skeleton;
-import com.progyan.tiffinly.ui.demo.DemoLine;
-import com.progyan.tiffinly.ui.demo.DemoOrder;
-import com.progyan.tiffinly.ui.demo.DemoPayment;
-import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.format.Money;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.icons.Icon;
@@ -60,9 +64,10 @@ import javafx.util.Duration;
  *
  * <p>The catalog comes from {@link MenuService} off the FX thread: only available,
  * unarchived categories get a tab, and an unavailable item stays visible but
- * disabled. The cart and the order it becomes live in the {@link DemoStore}, which
- * stands in for the unbuilt orders feature; saving still requires a real open cash
- * session, so the session gate is genuine.
+ * disabled. Saving requires a real open cash session; one call to {@link OrderService}
+ * writes the order and, when a method is picked, its full payment in one transaction.
+ * The cart is UI state and stays on screen when that call fails, so a short reason
+ * never costs the cashier the order.
  *
  * <p>Keyboard: {@code Ctrl+Enter} saves, {@code F1}-{@code F5} pick a payment mode,
  * {@code Esc} deselects a line or clears the cart, and digits either build the
@@ -77,7 +82,8 @@ public final class PosView extends BorderPane {
     private final Strings strings;
     private final MenuService menu;
     private final CashService cash;
-    private final DemoStore demo;
+    private final OrderService orders;
+    private final CartModel cart = new CartModel();
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "pos-screen");
@@ -92,6 +98,7 @@ public final class PosView extends BorderPane {
     private final Skeleton skeleton = Skeleton.cards(9);
     private final Label totalValue = new Label();
     private final Label lastToken = new Label();
+    private final Label errorLabel = new Label();
     private final Button saveButton = new Button();
     private final ToggleGroup paymentGroup = new ToggleGroup();
     private final StackPane tokenLayer = new StackPane();
@@ -100,18 +107,19 @@ public final class PosView extends BorderPane {
 
     private List<MenuItem> items = List.of();
     private Category shownCategory;
-    private DemoPayment payment;
+    private PaymentChoice payment;
     private String selectedItemId;
     private String quantityBuffer = "";
+    private String errorKey;
     private final BooleanProperty saving = new SimpleBooleanProperty(false);
 
-    public PosView(Strings strings, MenuService menu, CashService cash, DemoStore demo,
+    public PosView(Strings strings, MenuService menu, CashService cash, OrderService orders,
                    PaymentMode defaultPayment) {
         this.strings = strings;
         this.menu = menu;
         this.cash = cash;
-        this.demo = demo;
-        this.payment = DemoPayment.valueOf(defaultPayment.name());
+        this.orders = orders;
+        this.payment = PaymentChoice.of(defaultPayment);
         this.cartEmpty = new EmptyState(strings, Icon.CART,
                 "pos.cart.emptyTitle", "pos.cart.empty");
 
@@ -119,15 +127,12 @@ public final class PosView extends BorderPane {
         setTop(header());
         setCenter(new StackPane(body(), tokenOverlay()));
         strings.localeProperty().addListener((observable, previous, current) -> relabel());
-        demo.addListener(this::refreshCart);
         refreshCart();
         load();
     }
 
     private Node header() {
-        Label chip = boundLabel("ui.demo", "chip");
-        chip.accessibleTextProperty().bind(chip.textProperty());
-        HBox header = new HBox(boundLabel("nav.pos", "view-title"), chip);
+        HBox header = new HBox(boundLabel("nav.pos", "view-title"));
         header.getStyleClass().add("view-header");
         header.setAlignment(Pos.CENTER_LEFT);
         return header;
@@ -210,7 +215,6 @@ public final class PosView extends BorderPane {
                         .filter(Category::available)
                         .toList();
                 List<MenuItem> sellable = menu.items(false);
-                CashSession session = cash.currentSession().orElse(null);
                 Platform.runLater(() -> render(categories, sellable));
             } catch (RuntimeException failure) {
                 Platform.runLater(this::showLoadFailure);
@@ -353,6 +357,11 @@ public final class PosView extends BorderPane {
 
         lastToken.accessibleTextProperty().bind(lastToken.textProperty());
 
+        errorLabel.getStyleClass().add("error-text");
+        errorLabel.setWrapText(true);
+        errorLabel.setVisible(false);
+        errorLabel.setManaged(false);
+
         Label saveHint = boundLabel("pos.save.hint", "hint");
         saveHint.setWrapText(true);
 
@@ -360,7 +369,7 @@ public final class PosView extends BorderPane {
         shortcuts.setWrapText(true);
 
         VBox cart = new VBox(10,
-                cartHead, lines, totalRow, paymentBar(), saveButton, shortcuts, saveHint);
+                cartHead, lines, totalRow, paymentBar(), errorLabel, saveButton, shortcuts, saveHint);
         cart.getStyleClass().addAll("surface", "cart");
         cart.setPrefWidth(340);
         cart.setMinWidth(320);
@@ -373,20 +382,20 @@ public final class PosView extends BorderPane {
         bar.setHgap(6);
         bar.setVgap(6);
 
-        DemoPayment[] modes = DemoPayment.values();
-        for (int index = 0; index < modes.length; index++) {
-            DemoPayment mode = modes[index];
+        PaymentChoice[] choices = PaymentChoice.values();
+        for (int index = 0; index < choices.length; index++) {
+            PaymentChoice choice = choices[index];
             ToggleButton button = new ToggleButton();
-            button.textProperty().bind(strings.bind(mode.labelKey()));
+            button.textProperty().bind(strings.bind(choice.labelKey()));
             button.getStyleClass().add("pay-button");
-            button.setUserData(mode);
+            button.setUserData(choice);
             button.setToggleGroup(paymentGroup);
             Label key = new Label("F" + (index + 1));
             key.getStyleClass().add("shortcut");
             button.setGraphic(key);
             button.setContentDisplay(ContentDisplay.LEFT);
             button.setGraphicTextGap(6);
-            if (mode == payment) {
+            if (choice == payment) {
                 button.setSelected(true);
             }
             bar.getChildren().add(button);
@@ -395,13 +404,13 @@ public final class PosView extends BorderPane {
             if (selected == null) {
                 paymentGroup.selectToggle(previous);
             } else {
-                payment = (DemoPayment) selected.getUserData();
+                payment = (PaymentChoice) selected.getUserData();
             }
         });
         return bar;
     }
 
-    private Node cartLine(DemoLine line) {
+    private Node cartLine(CartLine line) {
         Label name = new Label(line.name());
         name.getStyleClass().add("item-name");
         name.setWrapText(true);
@@ -437,12 +446,13 @@ public final class PosView extends BorderPane {
     }
 
     private void addToCart(MenuItem item) {
-        demo.adjust(item, 1);
+        cart.add(item);
+        clearError();
         refreshCart();
     }
 
     private void change(String itemId, int delta) {
-        demo.change(itemId, delta);
+        cart.change(itemId, delta);
         quantityBuffer = "";
         refreshCart();
     }
@@ -454,20 +464,20 @@ public final class PosView extends BorderPane {
     }
 
     private void refreshCart() {
-        List<DemoLine> lines = demo.cart();
+        List<CartLine> lines = cart.lines();
         cartLines.getChildren().clear();
         if (lines.isEmpty()) {
             selectedItemId = null;
             cartLines.getChildren().add(cartEmpty);
         } else {
-            for (DemoLine line : lines) {
+            for (CartLine line : lines) {
                 cartLines.getChildren().add(cartLine(line));
             }
             if (lines.stream().noneMatch(line -> line.itemId().equals(selectedItemId))) {
                 selectedItemId = null;
             }
         }
-        totalValue.setText(strings.money(demo.cartTotalPaisa()));
+        totalValue.setText(strings.money(cart.totalPaisa()));
         saveButton.setDisable(lines.isEmpty() || saving.get());
     }
 
@@ -476,15 +486,22 @@ public final class PosView extends BorderPane {
         if (shownCategory != null) {
             showCategory(shownCategory);
         }
+        if (errorKey != null) {
+            errorLabel.setText(strings.text(errorKey));
+        }
         refreshCart();
     }
 
     // --- saving ---------------------------------------------------------------
 
     private void save() {
-        if (saving.get() || demo.cart().isEmpty()) {
+        if (saving.get() || cart.isEmpty()) {
             return;
         }
+        // A snapshot on the FX thread: the worker must not read the live cart.
+        List<CartLine> lines = cart.lines();
+        PaymentChoice chosen = payment;
+        clearError();
         setSaving(true);
         worker.submit(() -> {
             try {
@@ -492,22 +509,22 @@ public final class PosView extends BorderPane {
                 Platform.runLater(() -> {
                     if (session == null) {
                         setSaving(false);
-                        askOpenSession();
+                        askOpenSession(lines, chosen);
                     } else {
-                        submitSave(session);
+                        submitSave(lines, chosen);
                     }
                 });
             } catch (RuntimeException failure) {
                 Platform.runLater(() -> {
                     setSaving(false);
-                    report(failure);
+                    showError("pos.error.save");
                 });
             }
         });
     }
 
     /** No open session: open one with the typed float, then continue the save. */
-    private void askOpenSession() {
+    private void askOpenSession(List<CartLine> lines, PaymentChoice chosen) {
         TextField floatField = new TextField();
         floatField.getStyleClass().add("text-field");
         Label floatLabel = new Label(strings.text("cash.openingFloat"));
@@ -521,7 +538,7 @@ public final class PosView extends BorderPane {
 
         ButtonType save = new ButtonType(strings.text("menu.save"), ButtonBar.ButtonData.OK_DONE);
         Dialog<String> dialog = dialog("cash.open.title", save, content);
-        dialog.setResultConverter(chosen -> chosen == save ? floatField.getText() : null);
+        dialog.setResultConverter(chosenButton -> chosenButton == save ? floatField.getText() : null);
         Platform.runLater(floatField::requestFocus);
 
         dialog.showAndWait().ifPresent(text -> {
@@ -532,40 +549,50 @@ public final class PosView extends BorderPane {
             setSaving(true);
             worker.submit(() -> {
                 try {
-                    CashSession session = cash.open(paisa);
-                    Platform.runLater(() -> submitSave(session));
+                    cash.open(paisa);
+                    Platform.runLater(() -> submitSave(lines, chosen));
                 } catch (RuntimeException failure) {
                     Platform.runLater(() -> {
                         setSaving(false);
-                        report(failure);
+                        showError(errorKeyFor(failure));
                     });
                 }
             });
         });
     }
 
-    private void submitSave(CashSession session) {
-        DemoPayment chosen = payment;
+    private void submitSave(List<CartLine> lines, PaymentChoice chosen) {
         worker.submit(() -> {
             try {
-                DemoOrder order = demo.save(session.id(), chosen);
-                Platform.runLater(() -> {
-                    setSaving(false);
-                    refreshCart();
-                    showToken(order);
-                });
+                // One call, one transaction: the order and its payment commit together.
+                Order order = orders.createOrder(new OrderCommand(
+                        lines.stream()
+                                .map(line -> new OrderLineRequest(line.itemId(), line.quantity()))
+                                .toList(),
+                        null, chosen.method(), null));
+                Platform.runLater(() -> finishSave(order));
             } catch (RuntimeException failure) {
                 Platform.runLater(() -> {
+                    // Nothing committed: keep the cart for a corrected retry.
                     setSaving(false);
-                    report(failure);
+                    showError(errorKeyFor(failure));
                 });
             }
         });
     }
 
-    private void showToken(DemoOrder order) {
-        tokenValue.setText(order.tokenLabel());
-        lastToken.setText(String.format(strings.text("pos.lastToken"), order.tokenLabel()));
+    /** The order is committed, so the cart is cleared and the token shown. */
+    private void finishSave(Order order) {
+        setSaving(false);
+        cart.clear();
+        refreshCart();
+        showToken(order);
+    }
+
+    private void showToken(Order order) {
+        String label = tokenLabel(order.tokenNo());
+        tokenValue.setText(label);
+        lastToken.setText(String.format(strings.text("pos.lastToken"), label));
         lastToken.setVisible(true);
         lastToken.setManaged(true);
 
@@ -583,9 +610,14 @@ public final class PosView extends BorderPane {
         hide.play();
     }
 
+    /** At least three digits, as the token rule requires. */
+    private static String tokenLabel(int tokenNo) {
+        return "%03d".formatted(tokenNo);
+    }
+
     private void setSaving(boolean value) {
         saving.set(value);
-        saveButton.setDisable(value || demo.cart().isEmpty());
+        saveButton.setDisable(value || cart.isEmpty());
     }
 
     // --- keyboard -------------------------------------------------------------
@@ -596,9 +628,9 @@ public final class PosView extends BorderPane {
     }
 
     /** F1-F5 from the shell. */
-    public void selectPayment(DemoPayment mode) {
+    public void selectPayment(PaymentChoice choice) {
         for (Toggle toggle : paymentGroup.getToggles()) {
-            if (toggle.getUserData() == mode) {
+            if (toggle.getUserData() == choice) {
                 toggle.setSelected(true);
                 return;
             }
@@ -616,7 +648,7 @@ public final class PosView extends BorderPane {
                 if (selectedItemId != null) {
                     select(null);
                     event.consume();
-                } else if (!demo.cart().isEmpty()) {
+                } else if (!cart.isEmpty()) {
                     askClearCart();
                     event.consume();
                 }
@@ -625,7 +657,7 @@ public final class PosView extends BorderPane {
                 if (selectedItemId != null && !quantityBuffer.isEmpty()) {
                     quantityBuffer = quantityBuffer.substring(0, quantityBuffer.length() - 1);
                     if (!quantityBuffer.isEmpty()) {
-                        demo.setQuantity(selectedItemId, Integer.parseInt(quantityBuffer));
+                        cart.setQuantity(selectedItemId, Integer.parseInt(quantityBuffer));
                     }
                     refreshCart();
                     event.consume();
@@ -653,7 +685,7 @@ public final class PosView extends BorderPane {
         }
         quantityBuffer = next;
         int quantity = Math.min(Integer.parseInt(quantityBuffer), 99);
-        demo.setQuantity(selectedItemId, quantity);
+        cart.setQuantity(selectedItemId, quantity);
         if (quantity == 0) {
             selectedItemId = null;
         }
@@ -678,7 +710,7 @@ public final class PosView extends BorderPane {
         alert.getButtonTypes().setAll(yes, no);
         Dialogs.styleButton(alert.getDialogPane(), yes, "action-danger");
         if (alert.showAndWait().filter(chosen -> chosen == yes).isPresent()) {
-            demo.clearCart();
+            cart.clear();
             quantityBuffer = "";
             refreshCart();
         }
@@ -695,9 +727,33 @@ public final class PosView extends BorderPane {
         } catch (ArithmeticException | NumberFormatException invalid) {
             // fall through to the message
         }
-        Dialogs.alert(Alert.AlertType.ERROR, owner(), strings.text("cash.error.title"),
-                strings.text("cash.error.floatInvalid")).showAndWait();
+        showError("cash.error.floatInvalid");
         return null;
+    }
+
+    /** A short reason under the cart; the cart and the save action stay usable. */
+    private void showError(String key) {
+        errorKey = key;
+        errorLabel.setText(strings.text(key));
+        errorLabel.setVisible(true);
+        errorLabel.setManaged(true);
+    }
+
+    private void clearError() {
+        errorKey = null;
+        errorLabel.setVisible(false);
+        errorLabel.setManaged(false);
+    }
+
+    private static String errorKeyFor(RuntimeException failure) {
+        if (failure instanceof CashException) {
+            return "pos.error.session";
+        }
+        if (failure instanceof OrderException orderFailure
+                && orderFailure.reason() == OrderException.Reason.SESSION_REQUIRED) {
+            return "pos.error.session";
+        }
+        return "pos.error.save";
     }
 
     private Dialog<String> dialog(String titleKey, ButtonType save, Node content) {
@@ -707,20 +763,6 @@ public final class PosView extends BorderPane {
 
     private Window owner() {
         return getScene() == null ? null : getScene().getWindow();
-    }
-
-    private void report(RuntimeException failure) {
-        String key = failure instanceof CashException cashFailure
-                ? switch (cashFailure.reason()) {
-                    case FLOAT_INVALID -> "cash.error.floatInvalid";
-                    case COUNT_INVALID -> "cash.error.countInvalid";
-                    case ALREADY_OPEN -> "cash.error.alreadyOpen";
-                    case NOT_FOUND -> "cash.error.notFound";
-                    case ALREADY_CLOSED -> "cash.error.alreadyClosed";
-                }
-                : "pos.error.save";
-        Platform.runLater(() -> Dialogs.alert(Alert.AlertType.ERROR, owner(),
-                strings.text("pos.error.title"), strings.text(key)).showAndWait());
     }
 
     private Label boundLabel(String key, String styleClass) {

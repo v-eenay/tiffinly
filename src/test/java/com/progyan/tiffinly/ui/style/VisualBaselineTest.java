@@ -9,6 +9,7 @@ import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
@@ -228,7 +229,8 @@ class VisualBaselineTest {
         demo.save("s1", DemoPayment.UNPAID);
         demo.adjust(TEA, 1);
         demo.save("s2", DemoPayment.CASH);
-        return new Shell(strings, menuService(), cashService(), demo, settingsService());
+        return new Shell(strings, menuService(), cashService(),
+                mock(OrderService.class), demo, settingsService());
     }
 
     private static DemoStore demoStore() {

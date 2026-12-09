@@ -8,6 +8,7 @@ import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
@@ -138,7 +139,8 @@ class ShellNavigationTest {
     }
 
     private static Shell shellWithScene(Strings strings, MenuService menu) {
-        Shell shell = new Shell(strings, menu, mock(CashService.class), demoStore(), settingsService());
+        Shell shell = new Shell(strings, menu, mock(CashService.class),
+                mock(OrderService.class), demoStore(), settingsService());
         Scene scene = new Scene(shell.node(), 1024, 700);
         scene.getStylesheets().add(
                 ShellNavigationTest.class.getResource("/ui/app.css").toExternalForm());

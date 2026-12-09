@@ -7,12 +7,17 @@ import java.util.List;
  *
  * <p>Creation needs an open cash session and uses that session's business date.
  * Tokens come from {@code tokens} inside the same write transaction; item names and
- * prices are copied from the menu at that moment. Status changes use a guarded update
- * against the expected current state and always append history.
+ * prices are copied from the menu at that moment. A chosen payment is written in that
+ * same transaction, so a save never leaves a paid-in-the-UI order that is unpaid in
+ * the database. Status changes use a guarded update against the expected current state
+ * and always append history.
  */
 public interface OrderService {
 
-    /** Creates the order, its lines and the initial history row in one transaction. */
+    /**
+     * Creates the order, its lines, the initial history row and any chosen payment in
+     * one transaction.
+     */
     Order createOrder(OrderCommand command);
 
     /** @throws OrderException with {@code NOT_FOUND} for an unknown order */

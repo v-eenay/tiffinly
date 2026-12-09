@@ -11,6 +11,7 @@ import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
@@ -100,6 +101,12 @@ class AccessibilityTest {
         Holder holder = shell();
         List<String> problems = onFxValue(() -> {
             holder.shell().select(ViewId.POS);
+            holder.scene().getRoot().applyCss();
+            holder.scene().getRoot().layout();
+            // The cart starts empty now that the POS is real; add one line to measure.
+            Node item = holder.scene().getRoot().lookup(".item-button");
+            assertNotNull(item, "the POS should show at least one item");
+            ((Button) item).fire();
             holder.scene().getRoot().applyCss();
             holder.scene().getRoot().layout();
             List<String> found = new java.util.ArrayList<>();
@@ -266,7 +273,7 @@ class AccessibilityTest {
             demo.setStatus(order.id(), DemoStatus.READY);
             demo.adjust(MOMO, 1);
             shell[0] = new Shell(new Strings(Locale.ENGLISH), menuService(), cashService(),
-                    demo, settingsService());
+                    mock(OrderService.class), demo, settingsService());
             scene[0] = new Scene(shell[0].node(), 1024, 700);
             scene[0].getStylesheets().add(
                     AccessibilityTest.class.getResource("/ui/app.css").toExternalForm());

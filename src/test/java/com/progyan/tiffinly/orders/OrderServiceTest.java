@@ -6,6 +6,8 @@ import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.cash.CashSession;
 import com.progyan.tiffinly.common.AppIdentity;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.payments.PaymentMethod;
+import com.progyan.tiffinly.payments.PaymentService;
 import com.progyan.tiffinly.tokens.TokenService;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -56,6 +58,9 @@ class OrderServiceTest {
 
     @Autowired
     TokenService tokens;
+
+    @Autowired
+    PaymentService payments;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -118,6 +123,24 @@ class OrderServiceTest {
                     assertThat(history.toStatus()).isEqualTo(OrderStatus.PENDING);
                     assertThat(history.changedBy()).isEqualTo(identity.actorId());
                 });
+    }
+
+    @Test
+    void recordsTheChosenPaymentInsideTheOrdersTransaction() {
+        Order order = orders.createOrder(new OrderCommand(
+                List.of(new OrderLineRequest(momo, 1)), null, PaymentMethod.CASH, "   "));
+
+        assertThat(order.paymentStatus()).isEqualTo(PaymentStatus.PAID);
+        assertThat(payments.payments(order.id()))
+                .singleElement()
+                .satisfies(payment -> {
+                    assertThat(payment.amountPaisa()).isEqualTo(order.totalPaisa()).isEqualTo(8000);
+                    assertThat(payment.method()).isEqualTo(PaymentMethod.CASH);
+                    assertThat(payment.reference()).isNull();
+                    assertThat(payment.cashSessionId()).isEqualTo(order.cashSessionId());
+                });
+        assertThat(count("SELECT COUNT(*) FROM audit_logs"
+                + " WHERE entity_type = 'PAYMENT' AND action = 'RECORD'")).isOne();
     }
 
     @Test

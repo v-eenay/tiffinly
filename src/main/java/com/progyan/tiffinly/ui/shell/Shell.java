@@ -2,11 +2,12 @@ package com.progyan.tiffinly.ui.shell;
 
 import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.settings.SettingsService;
+import com.progyan.tiffinly.ui.PaymentChoice;
 import com.progyan.tiffinly.ui.board.BoardWindow;
 import com.progyan.tiffinly.ui.component.BrandMark;
 import com.progyan.tiffinly.ui.component.Dialogs;
-import com.progyan.tiffinly.ui.demo.DemoPayment;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.icons.Lucide;
 import com.progyan.tiffinly.ui.i18n.Strings;
@@ -55,6 +56,7 @@ public final class Shell {
     private final Strings strings;
     private final MenuService menuService;
     private final CashService cashService;
+    private final OrderService orderService;
     private final DemoStore demoStore;
     private final SettingsService settingsService;
     private final BoardWindow board;
@@ -67,10 +69,12 @@ public final class Shell {
     private Consumer<String> titleListener;
 
     public Shell(Strings strings, MenuService menuService, CashService cashService,
-                 DemoStore demoStore, SettingsService settingsService) {
+                 OrderService orderService, DemoStore demoStore,
+                 SettingsService settingsService) {
         this.strings = strings;
         this.menuService = menuService;
         this.cashService = cashService;
+        this.orderService = orderService;
         this.demoStore = demoStore;
         this.settingsService = settingsService;
         this.board = new BoardWindow(strings, demoStore,
@@ -162,12 +166,12 @@ public final class Shell {
                 orders.focusSearch();
             }
         });
-        DemoPayment[] modes = DemoPayment.values();
-        for (int index = 0; index < modes.length; index++) {
-            DemoPayment mode = modes[index];
+        PaymentChoice[] choices = PaymentChoice.values();
+        for (int index = 0; index < choices.length; index++) {
+            PaymentChoice choice = choices[index];
             scene.getAccelerators().put(
                     KeyCombination.keyCombination("F" + (index + 1)),
-                    () -> onPos(pos -> pos.selectPayment(mode)));
+                    () -> onPos(pos -> pos.selectPayment(choice)));
         }
         scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (current != ViewId.POS || event.isControlDown() || event.isAltDown() || event.isMetaDown()) {
@@ -185,7 +189,7 @@ public final class Shell {
 
     private Node createView(ViewId id) {
         return switch (id) {
-            case POS -> new PosView(strings, menuService, cashService, demoStore,
+            case POS -> new PosView(strings, menuService, cashService, orderService,
                     settingsService.current().defaultPaymentMode());
             case ORDERS -> new OrdersView(strings, demoStore, this::showBoard);
             case KITCHEN -> new KitchenView(strings, demoStore);

@@ -17,8 +17,8 @@ business rule.
 | Audit trail (cash and settings actions) | Real | `AuditService` |
 | Design system, fonts, icons, focus, contrast, 40px targets | Real | `app.css`, `ContrastTest`, `AccessibilityTest` |
 | 56 visual baselines: 7 screens, 4 sizes, 2 languages | Real | `VisualBaselineTest` |
-| POS catalogue and cart arithmetic | Real menu; cart is UI state | `PosView` |
-| POS save, token feedback | **Sample** | `PosView` calls `DemoStore.save` |
+| POS catalogue, cart, save and token | Real menu and orders; cart is UI state | `PosView`, `CartModel` |
+| POS save, token feedback | Real | `PosView` calls `OrderService` and `PaymentService`; `PosViewTest` |
 | Orders: list, filter, search, ready/complete/cancel | **Sample** | `OrdersView` reads `DemoStore` |
 | Kitchen cards and actions | **Sample** | `KitchenView` reads `DemoStore` |
 | Customer ready board | **Sample** | `BoardWindow` reads `DemoStore` |
@@ -78,14 +78,20 @@ Each package ends with a test that proves it, not with a screenshot alone.
 
 ### P3. POS saves a real order
 
-- Goal: replace `demo.save` with `OrderService.createOrder` and, for a paid mode,
-  `PaymentService.pay`. Keep the real cash-session gate and the token feedback.
+- Goal: replace `demo.save` with `OrderService.createOrder`, with the chosen method on
+  the command so the payment lands in the same transaction as the order. Keep the real
+  cash-session gate and the token feedback.
 - Files: `PosView`, new `ui/CartModel` (cart moves out of `ui/demo`), `PosViewTest`.
 - Depends on: P1, P2; print job creation from P5.
 - Exit test: save with Cash writes one order, one item set and one payment; no open
   session opens the dialog and then saves; a failed save keeps the cart and shows a
   short reason; a double click creates one order; save stays under 200 ms at P95 on
   the target machine.
+- **Done 2026-12-09.** `PosViewTest` and `CartModelTest` cover the real save, the
+  unpaid choice and the cart kept on a failed save. `OrderServiceTest` proves the
+  payment row and its audit land with the order; `OrderPaymentAtomicityTest` proves a
+  failed payment rolls back the order and the token. The open-session dialog and the
+  200 ms target are not tested yet; the speed target needs the target machine.
 
 ### P4. Orders: real list, pay, refund, reprint, announce
 

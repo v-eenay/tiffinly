@@ -115,6 +115,13 @@ class JdbcOrderRepository {
                 ORDER, branchId);
     }
 
+    /** Guarded cache update: zero rows means the status moved or the order is gone. */
+    int markPaid(String orderId, String branchId, PaymentStatus expected, String now) {
+        return jdbc.update("UPDATE orders SET payment_status = 'PAID', updated_at = ?"
+                        + " WHERE id = ? AND branch_id = ? AND payment_status = ?",
+                now, orderId, branchId, expected.name());
+    }
+
     List<OrderStatusHistory> history(String orderId) {
         return jdbc.query(
                 "SELECT id, order_id, from_status, to_status, reason, changed_by, changed_at"

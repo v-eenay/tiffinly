@@ -38,6 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PaymentServiceImpl implements PaymentService {
 
     private final JdbcPaymentRepository repository;
+    private final PaymentLedger ledger;
     private final OrderService orders;
     private final CashService cash;
     private final AuditService audit;
@@ -45,10 +46,12 @@ public class PaymentServiceImpl implements PaymentService {
     private final Clock clock;
     private final TransactionTemplate transactions;
 
-    PaymentServiceImpl(JdbcPaymentRepository repository, OrderService orders, CashService cash,
-                       AuditService audit, AppIdentity identity, Clock clock,
+    PaymentServiceImpl(JdbcPaymentRepository repository, PaymentLedger ledger,
+                       OrderService orders, CashService cash, AuditService audit,
+                       AppIdentity identity, Clock clock,
                        PlatformTransactionManager transactionManager) {
         this.repository = repository;
+        this.ledger = ledger;
         this.orders = orders;
         this.cash = cash;
         this.audit = audit;
@@ -115,15 +118,8 @@ public class PaymentServiceImpl implements PaymentService {
         }
         // The write lock is held now, so this read cannot miss a close that raced us.
         requireStillOpen(session.id());
-        String id = Ids.newId();
         // The amount is the saved total, never a caller-supplied number.
-        repository.insertPayment(id, orderId, session.id(), method, order.totalPaisa(),
-                reference, identity.actorId(), now);
-        audit.record("PAYMENT", id, "RECORD",
-                "order_id=" + orderId + ",method=" + method + ",amount_paisa="
-                        + order.totalPaisa() + ",session_id=" + session.id());
-        return repository.payment(id, branchId)
-                .orElseThrow(() -> new IllegalStateException("the payment just inserted is missing"));
+        return ledger.record(orderId, order.totalPaisa(), method, reference, session.id());
     }
 
     private Refund writeRefund(String branchId, String orderId, String reason) {

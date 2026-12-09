@@ -8,6 +8,7 @@ import com.progyan.tiffinly.common.Ids;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.payments.PaymentLedger;
 import com.progyan.tiffinly.tokens.TokenService;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -30,13 +31,16 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Creation runs in one programmatic transaction. The token upsert is the first
  * write, so a failed save rolls the number back and the SQLite lock is taken before
- * the menu reads. One retry is allowed for a known-rolled-back {@code SQLITE_BUSY},
- * as {@code wiki/service-flows.md} requires.
+ * the menu reads. A chosen payment is written through {@link PaymentLedger} before
+ * that transaction commits, so the order and its payment are always both present or
+ * both absent. One retry is allowed for a known-rolled-back {@code SQLITE_BUSY}, as
+ * {@code wiki/service-flows.md} requires.
  */
 @Service
 public class OrderServiceImpl implements OrderService {
 
     private final JdbcOrderRepository repository;
+    private final PaymentLedger paymentLedger;
     private final TokenService tokens;
     private final MenuService menu;
     private final CashService cash;
@@ -45,10 +49,12 @@ public class OrderServiceImpl implements OrderService {
     private final Clock clock;
     private final TransactionTemplate transactions;
 
-    OrderServiceImpl(JdbcOrderRepository repository, TokenService tokens, MenuService menu,
-                     CashService cash, AuditService audit, AppIdentity identity, Clock clock,
+    OrderServiceImpl(JdbcOrderRepository repository, PaymentLedger paymentLedger,
+                     TokenService tokens, MenuService menu, CashService cash,
+                     AuditService audit, AppIdentity identity, Clock clock,
                      PlatformTransactionManager transactionManager) {
         this.repository = repository;
+        this.paymentLedger = paymentLedger;
         this.tokens = tokens;
         this.menu = menu;
         this.cash = cash;
@@ -186,6 +192,14 @@ public class OrderServiceImpl implements OrderService {
         }
         repository.insertHistory(Ids.newId(), orderId, null, OrderStatus.PENDING, null,
                 identity.actorId(), now);
+        if (command.paymentMethod() != null) {
+            // Same transaction as the order: a failed payment leaves no saved order.
+            if (repository.markPaid(orderId, branchId, PaymentStatus.UNPAID, now) == 0) {
+                throw new IllegalStateException("the order just inserted is missing");
+            }
+            paymentLedger.record(orderId, total, command.paymentMethod(),
+                    command.paymentReference(), expectedSession.id());
+        }
         return withLines(repository.find(orderId, branchId)
                 .orElseThrow(() -> new IllegalStateException("the order just inserted is missing")));
     }

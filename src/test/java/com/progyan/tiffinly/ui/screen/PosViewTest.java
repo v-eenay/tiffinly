@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.progyan.tiffinly.cash.CashService;
@@ -13,16 +16,21 @@ import com.progyan.tiffinly.cash.CashSession;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.orders.Order;
+import com.progyan.tiffinly.orders.OrderCommand;
+import com.progyan.tiffinly.orders.OrderException;
+import com.progyan.tiffinly.orders.OrderLineRequest;
+import com.progyan.tiffinly.orders.OrderService;
+import com.progyan.tiffinly.orders.OrderStatus;
+import com.progyan.tiffinly.orders.PaymentStatus;
+import com.progyan.tiffinly.payments.PaymentMethod;
 import com.progyan.tiffinly.settings.PaymentMode;
-import com.progyan.tiffinly.ui.demo.DemoStore;
+import com.progyan.tiffinly.ui.PaymentChoice;
 import com.progyan.tiffinly.ui.i18n.Strings;
-import java.nio.file.Path;
-import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -35,11 +43,12 @@ import javafx.scene.control.Label;
 import javafx.scene.input.KeyEvent;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /**
  * The POS screen: only available categories get a tab, an unavailable item stays
- * visible but disabled, the cart totals in paisa, and saving creates a demo order
- * with a token because a cash session is open.
+ * visible but disabled, the cart totals in paisa, and saving writes a real order and
+ * its payment in one service call. A failed save keeps the cart.
  */
 class PosViewTest {
 
@@ -106,24 +115,71 @@ class PosViewTest {
     }
 
     @Test
-    void savesADemoOrderAndShowsItsToken() throws Exception {
+    void savesARealOrderWithItsPaymentAndShowsTheToken() throws Exception {
         open();
         awaitFx("catalog loads", () -> view.lookupAll(".item-button").size() == 3);
 
         onFxThread(() -> itemButton("Veg Momo").fire());
         onFxThread(() -> saveButton().fire());
 
-        awaitFx("demo order saved", () -> !demo.orders().isEmpty());
         awaitFx("token shown", () -> "001".equals(((Label) view.lookup(".token-value")).getText()));
 
         onFxThread(() -> {
-            assertEquals("001", demo.orders().getFirst().tokenLabel());
-            assertEquals(SESSION.id(), demo.orders().getFirst().sessionId(),
-                    "the demo order records the real open session");
+            ArgumentCaptor<OrderCommand> command = ArgumentCaptor.forClass(OrderCommand.class);
+            verify(orders).createOrder(command.capture());
+            OrderLineRequest line = command.getValue().items().getFirst();
+            assertEquals(1, command.getValue().items().size());
+            assertEquals("i1", line.menuItemId());
+            assertEquals(1, line.quantity());
+            assertEquals(null, command.getValue().note());
+            assertEquals(PaymentMethod.CASH, command.getValue().paymentMethod(),
+                    "the chosen method travels with the order, in its transaction");
+            assertEquals(null, command.getValue().paymentReference());
+
             assertEquals("001", ((Label) view.lookup(".token-value")).getText());
             assertTrue(((Node) view.lookup(".token-card")).isVisible(), "the token is shown after saving");
             assertEquals(0, view.lookupAll(".cart-line").size(), "the cart is cleared");
             assertEquals("Rs 0.00", total().getText());
+        });
+    }
+
+    @Test
+    void anUnpaidChoiceRecordsNoPayment() throws Exception {
+        open();
+        awaitFx("catalog loads", () -> view.lookupAll(".item-button").size() == 3);
+
+        onFxThread(() -> view.selectPayment(PaymentChoice.UNPAID));
+        onFxThread(() -> itemButton("Veg Momo").fire());
+        onFxThread(() -> saveButton().fire());
+
+        awaitFx("token shown", () -> "001".equals(((Label) view.lookup(".token-value")).getText()));
+
+        onFxThread(() -> {
+            ArgumentCaptor<OrderCommand> command = ArgumentCaptor.forClass(OrderCommand.class);
+            verify(orders).createOrder(command.capture());
+            assertEquals(null, command.getValue().paymentMethod(),
+                    "the unpaid choice records no payment");
+        });
+    }
+
+    @Test
+    void aFailedSaveKeepsTheCartAndShowsAShortReason() throws Exception {
+        open();
+        awaitFx("catalog loads", () -> view.lookupAll(".item-button").size() == 3);
+        when(orders.createOrder(any()))
+                .thenThrow(new OrderException(OrderException.Reason.ZERO_TOTAL));
+
+        onFxThread(() -> itemButton("Veg Momo").fire());
+        onFxThread(() -> saveButton().fire());
+
+        awaitFx("failure shown", () -> errorShown());
+
+        onFxThread(() -> {
+            assertEquals(1, view.lookupAll(".cart-line").size(), "the cart stays for a retry");
+            assertEquals(strings.text("pos.error.save"), ((Label) view.lookup(".error-text")).getText());
+            assertFalse(saveButton().isDisabled(), "the cashier can try again");
+            assertFalse(((Label) view.lookup(".last-token")).isVisible(),
+                    "a rolled-back save shows no token");
         });
     }
 
@@ -161,13 +217,11 @@ class PosViewTest {
         when(menu.categories(false)).thenThrow(new IllegalStateException("database is locked"));
         CashService cash = mock(CashService.class);
         when(cash.currentSession()).thenReturn(Optional.of(SESSION));
-        DemoStore brokenDemo = new DemoStore(
-                Path.of("target", "pos-demo", UUID.randomUUID() + ".tsv"), Clock.systemDefaultZone());
 
         PosView[] holder = new PosView[1];
         onFxThread(() -> {
-            PosView screen = new PosView(new Strings(Locale.ENGLISH), menu, cash, brokenDemo,
-                    PaymentMode.CASH);
+            PosView screen = new PosView(new Strings(Locale.ENGLISH), menu, cash,
+                    mock(OrderService.class), PaymentMode.CASH);
             new Scene(screen, 1024, 700).getStylesheets().add(
                     PosViewTest.class.getResource("/ui/app.css").toExternalForm());
             screen.applyCss();
@@ -185,7 +239,7 @@ class PosViewTest {
     }
 
     private PosView view;
-    private DemoStore demo;
+    private OrderService orders;
     private Strings strings;
 
     private void open() throws Exception {
@@ -196,13 +250,13 @@ class PosViewTest {
         CashService cash = mock(CashService.class);
         when(cash.currentSession()).thenReturn(Optional.of(SESSION));
 
-        demo = new DemoStore(
-                Path.of("target", "pos-demo", UUID.randomUUID() + ".tsv"), Clock.systemDefaultZone());
+        orders = mock(OrderService.class);
+        when(orders.createOrder(any())).thenReturn(savedOrder());
         strings = new Strings(Locale.ENGLISH);
 
         PosView[] holder = new PosView[1];
         onFxThread(() -> {
-            PosView screen = new PosView(strings, menu, cash, demo, PaymentMode.CASH);
+            PosView screen = new PosView(strings, menu, cash, orders, PaymentMode.CASH);
             // A scene installs the skins, so ScrollPane content joins the graph.
             new Scene(screen, 1024, 700).getStylesheets().add(
                     PosViewTest.class.getResource("/ui/app.css").toExternalForm());
@@ -211,6 +265,18 @@ class PosViewTest {
             holder[0] = screen;
         });
         view = holder[0];
+    }
+
+    private static Order savedOrder() {
+        return new Order("o1", LocalDate.of(2026, 12, 8), 1, "ORD-20261208-00001",
+                OrderStatus.PENDING, PaymentStatus.UNPAID, 8000, null, "s1",
+                "2026-12-08T09:16:00+05:45", "2026-12-08T09:16:00+05:45",
+                null, null, null, List.of());
+    }
+
+    private boolean errorShown() {
+        Node node = view.lookup(".error-text");
+        return node != null && node.isVisible();
     }
 
     private List<String> itemNames() {

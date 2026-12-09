@@ -3,6 +3,7 @@ package com.progyan.tiffinly;
 import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.common.config.AppSettings;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.component.BrandMark;
 import com.progyan.tiffinly.ui.demo.DemoStore;
@@ -65,6 +66,7 @@ public class TiffinlyApplication extends Application {
         Shell shell = new Shell(strings,
                 context.getBean(MenuService.class),
                 context.getBean(CashService.class),
+                context.getBean(OrderService.class),
                 demoStore,
                 settingsService);
 
