@@ -28,7 +28,8 @@ business rule.
 | Test print, test announcement, test display | **Missing** | Disabled in `SettingsView` |
 | Backup now, restore, retention | **Missing** | Disabled in `SettingsView` |
 | Printer, audio and display integration | **Missing** | `hardware/*` has only `package-info` |
-| Order, token, payment, refund and report services | **Missing** | `orders/`, `payments/`, `tokens/`, `reports/` have only `package-info` |
+| Orders and tokens (create, status machine, daily tokens) | Real | `OrderService`, `TokenService`, `OrderServiceTest` |
+| Payment, refund and report services | **Missing** | `payments/`, `reports/` have only `package-info` |
 
 The database schema for orders, items, status history, payments, refunds, print jobs
 and audit already exists. The missing part is the service and repository layer, plus
@@ -57,6 +58,8 @@ Each package ends with a test that proves it, not with a screenshot alone.
 - Exit test: parallel creates give unique consecutive tokens per day; a failure after
   token allocation rolls the number back; only listed status moves succeed; restart
   continues the sequence; item edits do not change saved lines.
+- **Done 2026-12-09.** `OrderServiceTest` covers all five exit conditions, plus the
+  zero-total, open-session, unpaid-completion and stale-status rules.
 
 ### P2. Payment and refund ledger
 
