@@ -145,6 +145,7 @@ public final class BoardWindow {
 
         Label chip = new Label();
         chip.textProperty().bind(strings.bind("ui.demo"));
+        chip.accessibleTextProperty().bind(chip.textProperty());
         chip.getStyleClass().add("chip");
 
         HBox header = new HBox(16, branch, title, chip, clock);

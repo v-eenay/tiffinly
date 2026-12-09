@@ -427,7 +427,10 @@ public final class MenuView extends BorderPane {
     private Optional<String> askName(String titleKey, String promptKey, String initial) {
         TextField field = new TextField(initial);
         field.getStyleClass().add("text-field");
-        VBox content = new VBox(8, new Label(strings.text(promptKey)), field);
+        Label prompt = new Label(strings.text(promptKey));
+        prompt.setLabelFor(field);
+        field.setAccessibleText(prompt.getText());
+        VBox content = new VBox(8, prompt, field);
         content.setPadding(new Insets(12));
 
         ButtonType save = new ButtonType(strings.text("menu.save"), ButtonBar.ButtonData.OK_DONE);
@@ -449,9 +452,16 @@ public final class MenuView extends BorderPane {
         error.setVisible(false);
         error.setManaged(false);
 
+        Label nameLabel = new Label(strings.text("menu.itemName"));
+        nameLabel.setLabelFor(name);
+        name.setAccessibleText(nameLabel.getText());
+        Label priceLabel = new Label(strings.text("menu.itemPrice"));
+        priceLabel.setLabelFor(price);
+        price.setAccessibleText(priceLabel.getText());
+        error.accessibleTextProperty().bind(error.textProperty());
         VBox content = new VBox(8,
-                new Label(strings.text("menu.itemName")), name,
-                new Label(strings.text("menu.itemPrice")), price,
+                nameLabel, name,
+                priceLabel, price,
                 error);
         content.setPadding(new Insets(12));
 

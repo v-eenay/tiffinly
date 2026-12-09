@@ -59,6 +59,7 @@ public final class KitchenView extends BorderPane {
 
         Label chip = new Label();
         chip.textProperty().bind(strings.bind("ui.demo"));
+        chip.accessibleTextProperty().bind(chip.textProperty());
         chip.getStyleClass().add("chip");
 
         context.getStyleClass().add("view-subtitle");
@@ -126,6 +127,7 @@ public final class KitchenView extends BorderPane {
 
         Label status = new Label(strings.text(
                 "status." + order.status().name().toLowerCase(Locale.ROOT)));
+        status.setAccessibleText(status.getText());
         status.getStyleClass().addAll(
                 "status-chip", "status-" + order.status().name().toLowerCase(Locale.ROOT));
 

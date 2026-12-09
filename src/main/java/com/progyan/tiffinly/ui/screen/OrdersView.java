@@ -100,6 +100,7 @@ public final class OrdersView extends BorderPane {
     private Node header() {
         Label title = boundLabel("nav.orders", "view-title");
         Label chip = boundLabel("ui.demo", "chip");
+        chip.accessibleTextProperty().bind(chip.textProperty());
         context.getStyleClass().add("view-subtitle");
         VBox heading = new VBox(2, title, context);
 
@@ -135,6 +136,7 @@ public final class OrdersView extends BorderPane {
     private Node body() {
         search.setPromptText(strings.text("orders.search.prompt"));
         search.getStyleClass().addAll("text-field", "order-search");
+        search.accessibleTextProperty().bind(strings.bind("orders.search.prompt"));
         search.setPrefColumnCount(20);
         search.textProperty().addListener((observable, previous, current) -> render());
         HBox.setHgrow(search, Priority.ALWAYS);
@@ -167,13 +169,18 @@ public final class OrdersView extends BorderPane {
         notice.getStyleClass().add("notice");
         notice.setAlignment(Pos.CENTER_LEFT);
         noticeText.getStyleClass().add("notice-text");
+        noticeText.accessibleTextProperty().bind(noticeText.textProperty());
         undoButton.textProperty().bind(strings.bind("orders.undo"));
         undoButton.getStyleClass().add("button");
         notice.getChildren().addAll(noticeText, undoButton);
         notice.setVisible(false);
         notice.setManaged(false);
 
-        VBox body = new VBox(10, filters, notice, table, actionBar());
+        Label hardwareNote = boundLabel("orders.notBuilt", "hint");
+        hardwareNote.getStyleClass().add("hardware-note");
+        hardwareNote.setWrapText(true);
+
+        VBox body = new VBox(10, hardwareNote, filters, notice, table, actionBar());
         return body;
     }
 
@@ -211,6 +218,7 @@ public final class OrdersView extends BorderPane {
         TableColumn<DemoOrder, String> column = new TableColumn<>();
         column.textProperty().bind(strings.bind(key));
         column.setPrefWidth(width);
+        column.setSortable(false);
         column.setCellValueFactory(data -> new ReadOnlyStringWrapper(value.apply(data.getValue())));
         return column;
     }
@@ -219,6 +227,7 @@ public final class OrdersView extends BorderPane {
         TableColumn<DemoOrder, String> column = new TableColumn<>();
         column.textProperty().bind(strings.bind("orders.status"));
         column.setPrefWidth(110);
+        column.setSortable(false);
         column.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().status().name()));
         column.setCellFactory(ignored -> new TableCell<>() {
             private final Label chip = new Label();
@@ -234,6 +243,7 @@ public final class OrdersView extends BorderPane {
                 DemoStatus status = DemoStatus.valueOf(value);
                 String style = "status-" + status.name().toLowerCase(Locale.ROOT);
                 chip.setText(strings.text("status." + status.name().toLowerCase(Locale.ROOT)));
+                chip.setAccessibleText(chip.getText());
                 chip.getStyleClass().setAll("status-chip", style);
                 setGraphic(chip);
                 setText(null);
@@ -376,9 +386,12 @@ public final class OrdersView extends BorderPane {
         note.getStyleClass().add("hint");
         note.setWrapText(true);
 
+        Label reasonLabel = new Label(strings.text("orders.cancel.reason"));
+        reasonLabel.setLabelFor(reason);
+        reason.setAccessibleText(reasonLabel.getText());
         VBox form = new VBox(8,
                 new Label(strings.text("orders.cancel.header")),
-                new Label(strings.text("orders.cancel.reason")),
+                reasonLabel,
                 reason,
                 error,
                 note);

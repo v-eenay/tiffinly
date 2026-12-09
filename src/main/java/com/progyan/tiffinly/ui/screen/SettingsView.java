@@ -328,6 +328,7 @@ public final class SettingsView extends BorderPane {
 
         status.getStyleClass().add("hint");
         status.setWrapText(true);
+        status.accessibleTextProperty().bind(status.textProperty());
 
         actionBar = new HBox(12, saveButton, status);
         actionBar.setAlignment(Pos.CENTER_LEFT);
@@ -471,7 +472,9 @@ public final class SettingsView extends BorderPane {
     }
 
     private VBox field(String labelKey, Node control) {
-        VBox box = new VBox(4, bound(labelKey, "field-label"), control);
+        Label label = bound(labelKey, "field-label");
+        label.setLabelFor(control);
+        VBox box = new VBox(4, label, control);
         return box;
     }
 

@@ -248,8 +248,11 @@ public final class CashView extends BorderPane {
 
         Label floatLabel = new Label();
         floatLabel.textProperty().bind(strings.bind("cash.openingFloat"));
+        floatLabel.setLabelFor(floatField);
+        floatField.accessibleTextProperty().bind(floatLabel.textProperty());
 
         floatError.getStyleClass().add("error-text");
+        floatError.accessibleTextProperty().bind(floatError.textProperty());
         floatError.setVisible(false);
         floatError.setManaged(false);
 
@@ -309,14 +312,22 @@ public final class CashView extends BorderPane {
 
         Label error = new Label();
         error.getStyleClass().add("error-text");
+        error.accessibleTextProperty().bind(error.textProperty());
         error.setVisible(false);
         error.setManaged(false);
+
+        Label countedLabel = new Label(strings.text("cash.counted"));
+        countedLabel.setLabelFor(counted);
+        counted.setAccessibleText(countedLabel.getText());
+        Label noteLabel = new Label(strings.text("cash.note"));
+        noteLabel.setLabelFor(note);
+        note.setAccessibleText(noteLabel.getText());
 
         VBox form = new VBox(8,
                 new Label(strings.text("cash.close.hint")),
                 row("cash.expected", strings.money(preview.expectedCashPaisa())),
-                new Label(strings.text("cash.counted")), counted,
-                new Label(strings.text("cash.note")), note,
+                countedLabel, counted,
+                noteLabel, note,
                 error);
         if (preview.activeOrderCount() > 0) {
             form.getChildren().add(hintLabel("cash.warn.activeOrders"));

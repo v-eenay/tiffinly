@@ -242,6 +242,18 @@ screen, and the window icon uses the mark. Orders and Kitchen gained a count lin
 Still open: the range and oldest-order parts of the context line, and the POS
 session header from Sprint 2.
 
+**Sprint 5 status.** The accessibility pass is in progress on 2026-12-09.
+Quantity steppers and the payment, filter and language chips now have a 40px
+target. Every form field has a label link, and the Demo chips, status chips, status
+lines and quantity steppers have accessible names in English and Nepali. Orders and
+Reports no longer sort by column, so no text-sorted money or token column is
+reachable. Orders shows the hardware reason inline instead of only in a tooltip. A
+new `AccessibilityTest` gates the field names, chip names, target sizes, the
+disabled sort and the inline reason; the full suite is 75 tests. The screens were
+rechecked at 1024×700 and 1280×720 in both languages after the target change; no
+control clipped or crowded. Still open: the visual baseline suite, a screen-reader
+run, the five-user first-glance test, and the fresh re-audit.
+
 ## Dependencies and risks
 
 | Risk | Effect | Response |

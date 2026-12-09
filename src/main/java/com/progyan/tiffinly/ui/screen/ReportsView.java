@@ -124,6 +124,7 @@ public final class ReportsView extends BorderPane {
     private Node header() {
         Label title = bound("nav.reports", "view-title");
         Label chip = bound("ui.demo", "chip");
+        chip.accessibleTextProperty().bind(chip.textProperty());
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -203,6 +204,10 @@ public final class ReportsView extends BorderPane {
         Label toLabel = bound("reports.to", "field-label");
         fromLabel.setMinWidth(Region.USE_PREF_SIZE);
         toLabel.setMinWidth(Region.USE_PREF_SIZE);
+        fromLabel.setLabelFor(fromPicker);
+        toLabel.setLabelFor(toPicker);
+        fromPicker.accessibleTextProperty().bind(strings.bind("reports.from"));
+        toPicker.accessibleTextProperty().bind(strings.bind("reports.to"));
         HBox custom = new HBox(8, fromLabel, fromPicker, toLabel, toPicker);
         custom.setAlignment(Pos.CENTER_LEFT);
 
@@ -298,6 +303,7 @@ public final class ReportsView extends BorderPane {
         TableColumn<PaymentRow, String> column = new TableColumn<>();
         column.textProperty().bind(strings.bind("reports.method"));
         column.setPrefWidth(220);
+        column.setSortable(false);
         column.setCellValueFactory(data -> new ReadOnlyStringWrapper(
                 strings.text(data.getValue().payment().labelKey())));
         return column;
@@ -307,6 +313,7 @@ public final class ReportsView extends BorderPane {
         TableColumn<PaymentRow, String> column = new TableColumn<>();
         column.textProperty().bind(strings.bind("reports.ordersCount"));
         column.setPrefWidth(140);
+        column.setSortable(false);
         column.setCellValueFactory(data -> new ReadOnlyStringWrapper(
                 Integer.toString(data.getValue().orders())));
         return column;
@@ -316,6 +323,7 @@ public final class ReportsView extends BorderPane {
         TableColumn<PaymentRow, String> column = new TableColumn<>();
         column.textProperty().bind(strings.bind("reports.amount"));
         column.setPrefWidth(200);
+        column.setSortable(false);
         column.setStyle("-fx-font-family: 'IBM Plex Mono'; -fx-alignment: center-right;");
         column.setCellValueFactory(data -> new ReadOnlyStringWrapper(
                 strings.money(data.getValue().totalPaisa())));
@@ -325,6 +333,7 @@ public final class ReportsView extends BorderPane {
     private Node statusBar() {
         status.getStyleClass().add("hint");
         status.setWrapText(true);
+        status.accessibleTextProperty().bind(status.textProperty());
         HBox bar = new HBox(status);
         bar.getStyleClass().add("reports-status");
         return bar;

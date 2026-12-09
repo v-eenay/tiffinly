@@ -125,9 +125,9 @@ public final class PosView extends BorderPane {
     }
 
     private Node header() {
-        HBox header = new HBox(
-                boundLabel("nav.pos", "view-title"),
-                boundLabel("ui.demo", "chip"));
+        Label chip = boundLabel("ui.demo", "chip");
+        chip.accessibleTextProperty().bind(chip.textProperty());
+        HBox header = new HBox(boundLabel("nav.pos", "view-title"), chip);
         header.getStyleClass().add("view-header");
         header.setAlignment(Pos.CENTER_LEFT);
         return header;
@@ -351,6 +351,8 @@ public final class PosView extends BorderPane {
         saveButton.setDisable(true);
         saveButton.setOnAction(event -> save());
 
+        lastToken.accessibleTextProperty().bind(lastToken.textProperty());
+
         Label saveHint = boundLabel("pos.save.hint", "hint");
         saveHint.setWrapText(true);
 
@@ -413,6 +415,7 @@ public final class PosView extends BorderPane {
 
         Button minus = new Button("\u2212");
         minus.getStyleClass().add("qty-button");
+        minus.setAccessibleText(String.format(strings.text("pos.qty.decrease"), line.name()));
         minus.setOnAction(event -> change(line.itemId(), -1));
 
         Label quantityLabel = new Label(Integer.toString(line.quantity()));
@@ -420,6 +423,7 @@ public final class PosView extends BorderPane {
 
         Button plus = new Button("+");
         plus.getStyleClass().add("qty-button");
+        plus.setAccessibleText(String.format(strings.text("pos.qty.increase"), line.name()));
         plus.setOnAction(event -> change(line.itemId(), 1));
 
         HBox row = new HBox(8, text, spacer, minus, quantityLabel, plus);
@@ -506,9 +510,12 @@ public final class PosView extends BorderPane {
     private void askOpenSession() {
         TextField floatField = new TextField();
         floatField.getStyleClass().add("text-field");
+        Label floatLabel = new Label(strings.text("cash.openingFloat"));
+        floatLabel.setLabelFor(floatField);
+        floatField.setAccessibleText(floatLabel.getText());
         VBox content = new VBox(8,
                 new Label(strings.text("cash.open.hint")),
-                new Label(strings.text("cash.openingFloat")),
+                floatLabel,
                 floatField);
         content.setPadding(new Insets(12));
 
