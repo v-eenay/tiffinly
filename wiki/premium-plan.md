@@ -254,8 +254,20 @@ and every `.filter-button` (Orders status, Reports range, Settings language) for
 name and a 40px target on every screen, not only POS; the two Settings choice
 fields now carry accessible names. The full suite is 76 tests. The screens were
 rechecked at 1024×700, 1024×672 and 1280×720 in both languages after the target
-change; no control clipped or crowded. Still open: the visual baseline suite, a
-screen-reader run, the five-user first-glance test, and the fresh re-audit.
+change; no control clipped or crowded.
+
+**Visual baselines.** The suite exists as `VisualBaselineTest`: every screen at
+900×600, 1024×700, 1366×768 and 1920×1080, in English and Nepali, gives 56 stored
+PNGs under `src/test/resources/ui/baseline/` (2.1 MB). The test fails when more
+than 0.2% of pixels differ by more than 8 levels, so anti-aliasing passes and a
+moved card, clipped label or new control fails; it writes the changed image to
+`target/visual-baseline/`. A deliberate change is accepted with
+`./mvnw -B -ntp test -Dtest=VisualBaselineTest -Dtiffinly.baseline.update=true`.
+The images were made on Windows at 100% scaling, so another platform must
+regenerate them once. The full suite is 77 tests. The baselines record a large
+empty area on Kitchen at 1920×1080; the grid is composed for smaller screens and
+this stays an open composition item. Still open: a screen-reader run, the
+five-user first-glance test, and the fresh re-audit.
 
 ## Dependencies and risks
 
