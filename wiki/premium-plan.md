@@ -219,7 +219,7 @@ a native-speaker copy review, and a mono fallback for `रू` (JavaFX does not 
 a font-family fallback list).
 
 **Sprint 4 status.** The motion, brand and responsive finish pass is done on
-2026-12-09, apart from the all-screen scaling matrix. A `Motion` component holds two
+2026-12-09. A `Motion` component holds two
 durations (120ms and 180ms) and one ease-out curve: screens fade in, the token card
 pops in and fades out, and a new board token fades in. Pressed states add a 1px
 sink and an ink border. Payment chips show their F-key, Orders shows `Ctrl+F`, and
@@ -233,10 +233,14 @@ a TV, and a long branch name shortens with an ellipsis instead of pushing the
 title or clock off screen. The TV board also held at 125% and 150% Windows scaling
 (logical 1536×864 and 1280×720 on a 1080p screen, with the scale emulated by
 JavaFX) with 12 tokens in English and Nepali: the header, every token and the
-collect line fit with no clipping. The window title follows the screen, and the
-window icon uses the mark. Orders and Kitchen gained a count line. Still open: the
-all-screen 125% and 150% scaling matrix, the range and oldest-order parts of the
-context line, and the POS session header from Sprint 2.
+collect line fit with no clipping. The other screens were then checked with the
+same emulation at 1024×700 and 1024×672 (the default window at 125% and 150%) and
+at the full 1536×864 and 1280×720, in both languages. The first window now stays
+inside the screen at 150%, and Menu item names wrap on two lines instead of ending
+in an ellipsis. No control was cut off or overlapped. The window title follows the
+screen, and the window icon uses the mark. Orders and Kitchen gained a count line.
+Still open: the range and oldest-order parts of the context line, and the POS
+session header from Sprint 2.
 
 ## Dependencies and risks
 

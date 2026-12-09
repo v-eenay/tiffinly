@@ -11,7 +11,9 @@ import com.progyan.tiffinly.ui.motion.Motion;
 import com.progyan.tiffinly.ui.shell.Shell;
 import com.progyan.tiffinly.ui.style.Fonts;
 import javafx.application.Application;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -67,7 +69,12 @@ public class TiffinlyApplication extends Application {
                 settingsService);
 
         Fonts.load();
-        Scene scene = new Scene(shell.node(), 1024, 700);
+        // Keep the first window inside the screen. At 150% scaling on a 1080p
+        // display the normal 700px height plus the title bar does not fit.
+        Rectangle2D visual = Screen.getPrimary().getVisualBounds();
+        double width = Math.max(900, Math.min(1024, visual.getWidth() - 32));
+        double height = Math.max(600, Math.min(700, visual.getHeight() - 48));
+        Scene scene = new Scene(shell.node(), width, height);
         URL stylesheet = TiffinlyApplication.class.getResource("/ui/app.css");
         if (stylesheet != null) {
             scene.getStylesheets().add(stylesheet.toExternalForm());

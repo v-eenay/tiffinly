@@ -31,6 +31,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
@@ -164,7 +165,9 @@ public final class MenuView extends BorderPane {
     private VBox itemPane() {
         itemTable.getStyleClass().add("item-table");
         TableColumn<MenuItem, String> name = textColumn("menu.name", MenuItem::name);
-        name.setMinWidth(130);
+        name.setMinWidth(190);
+        name.setPrefWidth(240);
+        name.setCellFactory(MenuView::wrappedNameCell);
         TableColumn<MenuItem, String> price =
                 textColumn("menu.price", item -> strings.money(item.pricePaisa()));
         price.setMinWidth(90);
@@ -175,6 +178,8 @@ public final class MenuView extends BorderPane {
                 flagColumn("menu.available", MenuItem::available),
                 flagColumn("menu.archived", MenuItem::archived)));
         itemTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        // Two lines of an item name need a taller row than one line of price.
+        itemTable.setFixedCellSize(56);
         itemTable.setPlaceholder(placeholder(
                 "menu.emptyItemsTitle", "menu.emptyItems"));
         itemTable.getSelectionModel().selectedItemProperty()
@@ -544,6 +549,27 @@ public final class MenuView extends BorderPane {
         column.setCellValueFactory(cell -> new ReadOnlyStringWrapper(value.apply(cell.getValue())));
         column.setSortable(false);
         return column;
+    }
+
+    /** An item name wraps on two lines instead of ending in an ellipsis. */
+    private static TableCell<MenuItem, String> wrappedNameCell(
+            TableColumn<MenuItem, String> column) {
+        return new TableCell<>() {
+            private final Label label = new Label();
+
+            {
+                label.setWrapText(true);
+                label.setMinHeight(Region.USE_PREF_SIZE);
+                label.maxWidthProperty().bind(column.widthProperty().subtract(20));
+            }
+
+            @Override
+            protected void updateItem(String value, boolean empty) {
+                super.updateItem(value, empty);
+                label.setText(empty ? null : value);
+                setGraphic(empty ? null : label);
+            }
+        };
     }
 
     private <T> TableColumn<T, Boolean> flagColumn(String key, Function<T, Boolean> value) {
