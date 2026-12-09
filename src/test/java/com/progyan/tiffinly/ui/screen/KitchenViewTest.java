@@ -70,9 +70,9 @@ class KitchenViewTest {
     @Test
     void anEmptyKitchenSaysWhatToDoNext() throws Exception {
         KitchenView view = open(store());
-        onFx(() -> assertTrue(view.lookupAll(".hint").stream()
+        onFx(() -> assertTrue(view.lookupAll(".empty-title").stream()
                 .map(node -> ((javafx.scene.control.Label) node).getText())
-                .anyMatch("No orders are waiting in the kitchen."::equals)));
+                .anyMatch("Kitchen is clear"::equals)));
     }
 
     private static DemoStore store() throws IOException {

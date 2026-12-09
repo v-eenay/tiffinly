@@ -8,18 +8,24 @@ import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.ui.component.Dialogs;
+import com.progyan.tiffinly.ui.component.EmptyState;
+import com.progyan.tiffinly.ui.component.Skeleton;
 import com.progyan.tiffinly.ui.demo.DemoLine;
 import com.progyan.tiffinly.ui.demo.DemoOrder;
 import com.progyan.tiffinly.ui.demo.DemoPayment;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.format.Money;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import com.progyan.tiffinly.ui.icons.Icon;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -63,6 +69,10 @@ import javafx.util.Duration;
  */
 public final class PosView extends BorderPane {
 
+    private static final double GRID_GAP = 10;
+    private static final double MIN_TILE_WIDTH = 132;
+    private static final int MAX_COLUMNS = 6;
+
     private final Strings strings;
     private final MenuService menu;
     private final CashService cash;
@@ -77,7 +87,8 @@ public final class PosView extends BorderPane {
     private final FlowPane categoryBar = new FlowPane(8, 8);
     private final TilePane itemGrid = new TilePane();
     private final VBox cartLines = new VBox();
-    private final Label emptyHint = new Label();
+    private final EmptyState cartEmpty;
+    private final Skeleton skeleton = Skeleton.cards(9);
     private final Label totalValue = new Label();
     private final Button saveButton = new Button();
     private final ToggleGroup paymentGroup = new ToggleGroup();
@@ -89,7 +100,7 @@ public final class PosView extends BorderPane {
     private DemoPayment payment;
     private String selectedItemId;
     private String quantityBuffer = "";
-    private boolean saving;
+    private final BooleanProperty saving = new SimpleBooleanProperty(false);
 
     public PosView(Strings strings, MenuService menu, CashService cash, DemoStore demo,
                    PaymentMode defaultPayment) {
@@ -98,6 +109,8 @@ public final class PosView extends BorderPane {
         this.cash = cash;
         this.demo = demo;
         this.payment = DemoPayment.valueOf(defaultPayment.name());
+        this.cartEmpty = new EmptyState(strings, Icon.CART,
+                "pos.cart.emptyTitle", "pos.cart.empty");
 
         getStyleClass().add("pos");
         setTop(header());
@@ -119,6 +132,7 @@ public final class PosView extends BorderPane {
 
     private Node body() {
         VBox items = new VBox(10, categoryBar, itemScroll());
+        items.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(items, Priority.ALWAYS);
 
         return new HBox(16, items, cartPane());
@@ -127,16 +141,45 @@ public final class PosView extends BorderPane {
     private Node itemScroll() {
         itemGrid.setHgap(10);
         itemGrid.setVgap(10);
-        itemGrid.setPrefColumns(4);
-        itemGrid.setPrefTileWidth(140);
-        itemGrid.setPrefTileHeight(88);
+        itemGrid.setTileAlignment(Pos.TOP_LEFT);
+        itemGrid.setMaxWidth(Double.MAX_VALUE);
 
         ScrollPane scroll = new ScrollPane(itemGrid);
         scroll.getStyleClass().add("item-scroll");
+        scroll.setMaxWidth(Double.MAX_VALUE);
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(scroll, Priority.ALWAYS);
-        return scroll;
+        scroll.viewportBoundsProperty().addListener(
+                (observable, previous, bounds) -> sizeTiles(bounds.getWidth()));
+
+        skeleton.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        skeleton.setVisible(false);
+        skeleton.setManaged(false);
+        StackPane area = new StackPane(scroll, skeleton);
+        area.setAlignment(Pos.TOP_LEFT);
+        VBox.setVgrow(area, Priority.ALWAYS);
+        return area;
+    }
+
+    /** Hold the grid's space while the catalog loads. */
+    private void showSkeleton(boolean visible) {
+        skeleton.setVisible(visible);
+        skeleton.setManaged(visible);
+    }
+
+    /** Fit as many readable cards as the grid width allows, and let them grow. */
+    private void sizeTiles(double width) {
+        if (width <= 0) {
+            return;
+        }
+        int columns = (int) Math.floor((width + GRID_GAP) / (MIN_TILE_WIDTH + GRID_GAP));
+        columns = Math.max(2, Math.min(MAX_COLUMNS, columns));
+        // A hair narrower than an exact fit, so rounding never drops a column.
+        double tileWidth = Math.floor((width - GRID_GAP * (columns - 1)) / columns) - 0.5;
+        itemGrid.setPrefColumns(columns);
+        itemGrid.setPrefTileWidth(tileWidth);
+        itemGrid.setPrefTileHeight(96);
     }
 
     private Node tokenOverlay() {
@@ -156,6 +199,7 @@ public final class PosView extends BorderPane {
     // --- catalog --------------------------------------------------------------
 
     private void load() {
+        showSkeleton(true);
         worker.submit(() -> {
             try {
                 List<Category> categories = menu.categories(false).stream()
@@ -171,6 +215,7 @@ public final class PosView extends BorderPane {
     }
 
     private void render(List<Category> categories, List<MenuItem> sellable) {
+        showSkeleton(false);
         String shownId = shownCategory == null ? null : shownCategory.id();
         items = sellable;
 
@@ -197,7 +242,8 @@ public final class PosView extends BorderPane {
 
         if (tabs.isEmpty()) {
             shownCategory = null;
-            itemGrid.getChildren().setAll(hint("pos.menu.empty"));
+            showGridState(new EmptyState(strings, Icon.UTENSILS,
+                    "pos.menu.emptyTitle", "pos.menu.empty"));
             return;
         }
         int index = 0;
@@ -211,9 +257,21 @@ public final class PosView extends BorderPane {
     }
 
     private void showLoadFailure() {
+        showSkeleton(false);
         shownCategory = null;
         categoryBar.getChildren().clear();
-        itemGrid.getChildren().setAll(hint("pos.load.failed"));
+        Button retry = new Button(strings.text("common.retry"));
+        retry.getStyleClass().add("button");
+        retry.setOnAction(event -> load());
+        showGridState(new EmptyState(strings, Icon.UTENSILS,
+                "pos.load.failedTitle", "pos.load.failed", retry));
+    }
+
+    /** One full-width state in place of the product grid. */
+    private void showGridState(Node state) {
+        itemGrid.setPrefColumns(1);
+        itemGrid.setPrefTileWidth(Region.USE_COMPUTED_SIZE);
+        itemGrid.getChildren().setAll(state);
     }
 
     private void showCategory(Category category) {
@@ -223,9 +281,11 @@ public final class PosView extends BorderPane {
                 .map(this::itemButton)
                 .toList();
         if (cards.isEmpty()) {
-            itemGrid.getChildren().setAll(hint("pos.items.empty"));
+            showGridState(new EmptyState(strings, Icon.UTENSILS,
+                    "pos.items.emptyTitle", "pos.items.empty"));
         } else {
             itemGrid.getChildren().setAll(cards);
+            sizeTiles(itemGrid.getWidth());
         }
     }
 
@@ -256,10 +316,6 @@ public final class PosView extends BorderPane {
     // --- cart -----------------------------------------------------------------
 
     private Node cartPane() {
-        emptyHint.textProperty().bind(strings.bind("pos.cart.empty"));
-        emptyHint.getStyleClass().add("hint");
-        emptyHint.setWrapText(true);
-
         cartLines.getStyleClass().add("cart-lines");
 
         ScrollPane lines = new ScrollPane(cartLines);
@@ -274,7 +330,9 @@ public final class PosView extends BorderPane {
         HBox totalRow = new HBox(totalLabel, totalSpacer, totalValue);
         totalRow.setAlignment(Pos.CENTER_LEFT);
 
-        saveButton.textProperty().bind(strings.bind("pos.save"));
+        saveButton.textProperty().bind(Bindings.when(saving)
+                .then(strings.bind("pos.saving"))
+                .otherwise(strings.bind("pos.save")));
         saveButton.getStyleClass().addAll("button", "save-button");
         saveButton.setMaxWidth(Double.MAX_VALUE);
         saveButton.setDisable(true);
@@ -286,8 +344,8 @@ public final class PosView extends BorderPane {
         VBox cart = new VBox(10,
                 boundLabel("pos.cart", "section-title"), lines, totalRow, paymentBar(), saveButton, saveHint);
         cart.getStyleClass().addAll("surface", "cart");
-        cart.setPrefWidth(370);
-        cart.setMinWidth(350);
+        cart.setPrefWidth(340);
+        cart.setMinWidth(320);
         return cart;
     }
 
@@ -373,7 +431,7 @@ public final class PosView extends BorderPane {
         cartLines.getChildren().clear();
         if (lines.isEmpty()) {
             selectedItemId = null;
-            cartLines.getChildren().add(emptyHint);
+            cartLines.getChildren().add(cartEmpty);
         } else {
             for (DemoLine line : lines) {
                 cartLines.getChildren().add(cartLine(line));
@@ -383,7 +441,7 @@ public final class PosView extends BorderPane {
             }
         }
         totalValue.setText(strings.money(demo.cartTotalPaisa()));
-        saveButton.setDisable(lines.isEmpty() || saving);
+        saveButton.setDisable(lines.isEmpty() || saving.get());
     }
 
     /** Money is formatted per language, so a switch has to re-render it. */
@@ -397,7 +455,7 @@ public final class PosView extends BorderPane {
     // --- saving ---------------------------------------------------------------
 
     private void save() {
-        if (saving || demo.cart().isEmpty()) {
+        if (saving.get() || demo.cart().isEmpty()) {
             return;
         }
         setSaving(true);
@@ -488,7 +546,7 @@ public final class PosView extends BorderPane {
     }
 
     private void setSaving(boolean value) {
-        saving = value;
+        saving.set(value);
         saveButton.setDisable(value || demo.cart().isEmpty());
     }
 
@@ -625,12 +683,6 @@ public final class PosView extends BorderPane {
                 : "pos.error.save";
         Platform.runLater(() -> Dialogs.alert(Alert.AlertType.ERROR, owner(),
                 strings.text("pos.error.title"), strings.text(key)).showAndWait());
-    }
-
-    private Label hint(String key) {
-        Label label = boundLabel(key, "hint");
-        label.setWrapText(true);
-        return label;
     }
 
     private Label boundLabel(String key, String styleClass) {

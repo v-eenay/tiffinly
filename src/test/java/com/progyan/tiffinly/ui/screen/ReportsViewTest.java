@@ -114,9 +114,9 @@ class ReportsViewTest {
 
         onFx(() -> {
             assertEquals(List.of("0", "0", "Rs 0.00", "0"), kpiValues(view));
-            assertTrue(view.lookupAll(".hint").stream()
+            assertTrue(view.lookupAll(".empty-title").stream()
                     .map(node -> ((Label) node).getText())
-                    .anyMatch("No orders in this range yet. Save an order on the POS."::equals));
+                    .anyMatch("No orders in this range"::equals));
         });
     }
 

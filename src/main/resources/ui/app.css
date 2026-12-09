@@ -53,6 +53,11 @@
     -fx-font-family: "IBM Plex Mono";
 }
 
+/* Nepali uses the bundled Devanagari face; Latin text keeps IBM Plex Sans. */
+.nepali {
+    -fx-font-family: "IBM Plex Sans Devanagari";
+}
+
 /* Navigation rail ---------------------------------------------------------- */
 
 .rail {
@@ -134,6 +139,68 @@
 
 .lucide-shape {
     -fx-stroke: -ui-ink;
+}
+
+/* Empty states ------------------------------------------------------------- */
+
+.empty-state {
+    -fx-spacing: 8;
+    -fx-padding: 24;
+    -fx-alignment: center;
+}
+
+.empty-icon .lucide-shape {
+    -fx-stroke: -ui-muted;
+}
+
+.empty-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -ui-ink;
+}
+
+/* Loading skeletons ------------------------------------------------------- */
+
+.skeleton {
+    -fx-spacing: 10;
+    -fx-padding: 20 16 20 16;
+}
+
+.skeleton-row {
+    -fx-spacing: 12;
+    -fx-min-height: 18;
+}
+
+.skeleton-bar {
+    -fx-background-color: #e3dfd2;
+    -fx-background-radius: 4;
+    -fx-min-height: 10;
+    -fx-pref-height: 10;
+    -fx-max-height: 10;
+}
+
+.skeleton-bar.short {
+    -fx-min-width: 64;
+    -fx-pref-width: 64;
+    -fx-max-width: 64;
+}
+
+.skeleton-card {
+    -fx-background-color: #e3dfd2;
+    -fx-background-radius: 8;
+}
+
+.notice {
+    -fx-background-color: -ui-accent-soft;
+    -fx-border-color: -ui-border;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 8 12;
+}
+
+.notice-text {
+    -fx-font-size: 13px;
+    -fx-text-fill: -ui-ink;
 }
 
 .content {
@@ -464,6 +531,16 @@
 .table-view .table-row-cell {
     -fx-background-color: -ui-surface;
     -fx-border-color: transparent transparent -ui-border transparent;
+}
+
+/* Rows after the last record stay calm instead of reading as missing data. */
+.table-view .table-row-cell:empty {
+    -fx-background-color: -ui-surface;
+    -fx-border-color: transparent;
+}
+
+.table-view .table-row-cell:empty .table-cell {
+    -fx-border-color: transparent;
 }
 
 .table-view .table-row-cell:odd {

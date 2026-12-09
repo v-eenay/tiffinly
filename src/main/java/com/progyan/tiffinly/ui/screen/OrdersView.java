@@ -1,6 +1,7 @@
 package com.progyan.tiffinly.ui.screen;
 
 import com.progyan.tiffinly.ui.component.Dialogs;
+import com.progyan.tiffinly.ui.component.EmptyState;
 import com.progyan.tiffinly.ui.demo.DemoException;
 import com.progyan.tiffinly.ui.icons.Icon;
 import com.progyan.tiffinly.ui.icons.Lucide;
@@ -9,6 +10,8 @@ import com.progyan.tiffinly.ui.demo.DemoPayment;
 import com.progyan.tiffinly.ui.demo.DemoStatus;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -61,7 +64,11 @@ public final class OrdersView extends BorderPane {
     private final Button readyButton = new Button();
     private final Button completeButton = new Button();
     private final Button cancelButton = new Button();
+    private final HBox notice = new HBox(8);
+    private final Label noticeText = new Label();
+    private final Button undoButton = new Button();
 
+    private PauseTransition noticeTimer;
     private DemoStatus filter;
     private String selectedId;
 
@@ -152,7 +159,16 @@ public final class OrdersView extends BorderPane {
         });
         VBox.setVgrow(table, Priority.ALWAYS);
 
-        VBox body = new VBox(10, filters, table, actionBar());
+        notice.getStyleClass().add("notice");
+        notice.setAlignment(Pos.CENTER_LEFT);
+        noticeText.getStyleClass().add("notice-text");
+        undoButton.textProperty().bind(strings.bind("orders.undo"));
+        undoButton.getStyleClass().add("button");
+        notice.getChildren().addAll(noticeText, undoButton);
+        notice.setVisible(false);
+        notice.setManaged(false);
+
+        VBox body = new VBox(10, filters, notice, table, actionBar());
         return body;
     }
 
@@ -275,14 +291,22 @@ public final class OrdersView extends BorderPane {
 
     private Node placeholder() {
         boolean anyActive = demo.orders().stream().anyMatch(order -> order.status().active());
-        Label label = new Label(strings.text(anyActive ? "orders.none" : "orders.empty"));
-        label.getStyleClass().add("hint");
-        label.setWrapText(true);
-        label.setMaxWidth(420);
-        VBox box = new VBox(label);
-        box.setAlignment(Pos.CENTER);
-        box.setPrefHeight(240);
-        return box;
+        Node action = null;
+        if (anyActive && (filter != null || !search.getText().isBlank())) {
+            Button clear = new Button(strings.text("orders.clearFilters"));
+            clear.getStyleClass().add("button");
+            clear.setOnAction(event -> {
+                search.clear();
+                filterGroup.selectToggle(filterGroup.getToggles().getFirst());
+                render();
+            });
+            action = clear;
+        }
+        EmptyState state = new EmptyState(strings, Icon.CLIPBOARD_LIST,
+                anyActive ? "orders.noneTitle" : "orders.emptyTitle",
+                anyActive ? "orders.none" : "orders.empty", action);
+        state.setPrefHeight(240);
+        return state;
     }
 
     private void updateActions() {
@@ -341,17 +365,22 @@ public final class OrdersView extends BorderPane {
         error.setVisible(false);
         error.setManaged(false);
 
+        Label note = new Label(strings.text("orders.cancel.note"));
+        note.getStyleClass().add("hint");
+        note.setWrapText(true);
+
         VBox form = new VBox(8,
                 new Label(strings.text("orders.cancel.header")),
                 new Label(strings.text("orders.cancel.reason")),
                 reason,
-                error);
+                error,
+                note);
         form.setPadding(new Insets(12));
 
         ButtonType cancel = new ButtonType(
                 strings.text("orders.cancel"), ButtonBar.ButtonData.OK_DONE);
         Dialog<String> dialog = Dialogs.form(owner(), strings.text("orders.cancel.title"), form,
-                cancel, Dialogs.cancel(strings.text("menu.cancel")), "action-danger");
+                cancel, Dialogs.cancel(strings.text("orders.keep")), "action-danger");
 
         Node okButton = dialog.getDialogPane().lookupButton(cancel);
         okButton.addEventFilter(ActionEvent.ACTION, event -> {
@@ -372,9 +401,11 @@ public final class OrdersView extends BorderPane {
         if (order == null) {
             return;
         }
+        DemoStatus previous = order.status();
         try {
             demo.setStatus(order.id(), next);
             selectedId = next.active() ? order.id() : null;
+            showNotice(order, next, previous);
         } catch (DemoException failure) {
             Alert alert = Dialogs.alert(Alert.AlertType.ERROR, owner(),
                     strings.text("orders.error.title"), strings.text(switch (failure.reason()) {
@@ -389,6 +420,46 @@ public final class OrdersView extends BorderPane {
             alert.showAndWait();
         }
         render();
+    }
+
+    /** A local confirmation with Undo when the order rules allow the step back. */
+    private void showNotice(DemoOrder order, DemoStatus next, DemoStatus previous) {
+        String key = switch (next) {
+            case READY -> "orders.notice.ready";
+            case PREPARING -> "orders.notice.preparing";
+            case COMPLETED -> "orders.notice.completed";
+            case CANCELLED -> "orders.notice.cancelled";
+            case PENDING -> "orders.notice.pending";
+        };
+        noticeText.setText(String.format(strings.text(key), order.tokenLabel()));
+
+        boolean canUndo = next.canMoveTo(previous);
+        undoButton.setVisible(canUndo);
+        undoButton.setManaged(canUndo);
+        undoButton.setOnAction(event -> {
+            try {
+                demo.setStatus(order.id(), previous);
+                selectedId = order.id();
+            } catch (DemoException ignored) {
+                // The rules changed under us; the next render shows the real status.
+            }
+            hideNotice();
+            render();
+        });
+
+        notice.setVisible(true);
+        notice.setManaged(true);
+        if (noticeTimer != null) {
+            noticeTimer.stop();
+        }
+        noticeTimer = new PauseTransition(Duration.seconds(6));
+        noticeTimer.setOnFinished(event -> hideNotice());
+        noticeTimer.play();
+    }
+
+    private void hideNotice() {
+        notice.setVisible(false);
+        notice.setManaged(false);
     }
 
     private Window owner() {

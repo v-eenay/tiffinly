@@ -18,7 +18,15 @@ import javafx.stage.Window;
  */
 public final class Dialogs {
 
+    /** Set by the shell, so a dialog in Nepali gets the Devanagari face too. */
+    private static boolean nepali;
+
     private Dialogs() {
+    }
+
+    /** Follow the shell's language: Nepali text uses the bundled Devanagari face. */
+    public static void setNepali(boolean value) {
+        nepali = value;
     }
 
     /** A form dialog with a styled OK button and a Cancel button. */
@@ -64,6 +72,9 @@ public final class Dialogs {
                 pane.getStylesheets().add(url);
             }
         }
+        // A dialog is its own scene, so it does not inherit the shell's class. Set
+        // the family on the pane itself; every child inherits it.
+        pane.setStyle(nepali ? "-fx-font-family: 'IBM Plex Sans Devanagari';" : "");
     }
 
     /** Give a dialog button an action style; a null style leaves the base style. */

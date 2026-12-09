@@ -4,6 +4,7 @@ import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.board.BoardWindow;
+import com.progyan.tiffinly.ui.component.Dialogs;
 import com.progyan.tiffinly.ui.demo.DemoPayment;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.icons.Lucide;
@@ -70,6 +71,9 @@ public final class Shell {
 
         root.getStyleClass().add("shell");
         content.getStyleClass().add("content");
+        applyLanguage(strings.locale());
+        strings.localeProperty().addListener(
+                (observable, previous, current) -> applyLanguage(current));
 
         root.setLeft(rail());
         root.setCenter(content);
@@ -93,6 +97,16 @@ public final class Shell {
 
     public Parent node() {
         return root;
+    }
+
+    /** Nepali uses the bundled Devanagari face; Latin keeps IBM Plex Sans. */
+    private void applyLanguage(Locale locale) {
+        boolean nepali = "ne".equals(locale.getLanguage());
+        root.getStyleClass().remove("nepali");
+        if (nepali) {
+            root.getStyleClass().add("nepali");
+        }
+        Dialogs.setNepali(nepali);
     }
 
     /** The screen currently shown. */

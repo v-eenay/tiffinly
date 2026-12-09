@@ -1,9 +1,11 @@
 package com.progyan.tiffinly.ui.screen;
 
+import com.progyan.tiffinly.ui.component.EmptyState;
 import com.progyan.tiffinly.ui.demo.DemoOrder;
 import com.progyan.tiffinly.ui.demo.DemoStatus;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import com.progyan.tiffinly.ui.icons.Icon;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -27,6 +29,10 @@ import javafx.scene.layout.VBox;
  * action elsewhere changes a card.
  */
 public final class KitchenView extends BorderPane {
+
+    private static final double GRID_GAP = 14;
+    private static final double MIN_TILE_WIDTH = 250;
+    private static final int MAX_COLUMNS = 6;
 
     private final Strings strings;
     private final DemoStore demo;
@@ -65,16 +71,31 @@ public final class KitchenView extends BorderPane {
 
     private Node scroll() {
         grid.getStyleClass().add("kitchen-grid");
-        grid.setPrefTileWidth(300);
         grid.setPrefTileHeight(TilePane.USE_COMPUTED_SIZE);
-        grid.setHgap(14);
-        grid.setVgap(14);
+        grid.setHgap(GRID_GAP);
+        grid.setVgap(GRID_GAP);
         grid.setTileAlignment(Pos.TOP_LEFT);
+        grid.setMaxWidth(Double.MAX_VALUE);
 
         ScrollPane scroll = new ScrollPane(grid);
+        scroll.setMaxWidth(Double.MAX_VALUE);
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.viewportBoundsProperty().addListener(
+                (observable, previous, bounds) -> sizeTiles(bounds.getWidth()));
         return scroll;
+    }
+
+    /** Fill the row with as many readable cards as fit, and let the cards grow. */
+    private void sizeTiles(double width) {
+        if (width <= 0) {
+            return;
+        }
+        int columns = (int) Math.floor((width + GRID_GAP) / (MIN_TILE_WIDTH + GRID_GAP));
+        columns = Math.max(1, Math.min(MAX_COLUMNS, columns));
+        double tileWidth = Math.floor((width - GRID_GAP * (columns - 1)) / columns) - 0.5;
+        grid.setPrefColumns(columns);
+        grid.setPrefTileWidth(tileWidth);
     }
 
     private void render() {
@@ -87,12 +108,8 @@ public final class KitchenView extends BorderPane {
                 .toList();
 
         if (orders.isEmpty()) {
-            // Plain text, not a binding: a fresh label per render would leave a
-            // listener on the locale property each time.
-            Label empty = new Label(strings.text("kitchen.empty"));
-            empty.getStyleClass().add("hint");
-            empty.setWrapText(true);
-            grid.getChildren().setAll(empty);
+            grid.getChildren().setAll(new EmptyState(strings, Icon.CHEF_HAT,
+                    "kitchen.emptyTitle", "kitchen.empty"));
             return;
         }
         grid.getChildren().setAll(orders.stream().map(this::card).toList());
@@ -119,6 +136,8 @@ public final class KitchenView extends BorderPane {
         for (var line : order.lines()) {
             Label row = new Label(line.quantity() + "\u00D7 " + line.name());
             row.getStyleClass().add("kitchen-line");
+            row.setWrapText(true);
+            row.setMaxWidth(Double.MAX_VALUE);
             lines.getChildren().add(row);
         }
 

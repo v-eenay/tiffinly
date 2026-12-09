@@ -21,7 +21,11 @@ public final class Fonts {
             "IBMPlexSans-Bold",
             "IBMPlexMono-Regular",
             "IBMPlexMono-Medium",
-            "IBMPlexMono-SemiBold");
+            "IBMPlexMono-SemiBold",
+            "IBMPlexSansDevanagari-Regular",
+            "IBMPlexSansDevanagari-Medium",
+            "IBMPlexSansDevanagari-SemiBold",
+            "IBMPlexSansDevanagari-Bold");
 
     private static boolean loaded;
 

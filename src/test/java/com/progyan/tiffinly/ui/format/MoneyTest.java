@@ -22,6 +22,14 @@ class MoneyTest {
     }
 
     @Test
+    void groupsNepaliRupeesInLakhs() {
+        assertEquals("रू 1,23,456.00", Money.npr(12345600, "रू", true));
+        assertEquals("रू 12,34,567.89", Money.npr(123456789, "रू", true));
+        assertEquals("रू 999.00", Money.npr(99900, "रू", true));
+        assertEquals("रू 1,000.00", Money.npr(100000, "रू", true));
+    }
+
+    @Test
     void parsesTypedRupeesToExactPaisa() {
         assertEquals(8000, Money.parsePaisa("80"));
         assertEquals(12550, Money.parsePaisa(" 125.50 "));

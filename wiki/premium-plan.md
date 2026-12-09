@@ -197,6 +197,27 @@ Sprint 1 alone closes every contrast failure, every default-control and dialog
 problem, and the font foundation. It lifts the likely score to about 7. Do it
 before any investor demo even if the later sprints slip.
 
+**Sprint 2 status.** The composition pass is done on 2026-12-09 for POS, Cash,
+Settings, Reports and Kitchen. The POS grid fits 3 columns at 1024, 5 at 1366 and
+6 at 1920, and all 12 demo products are visible at 1024. Cash has a two-column
+session and overview layout. Settings has a two-column grid from 1100px, fields
+sized to their content and a save bar aligned to the form. Reports caps its width,
+sizes the payment table to its rows, hides it when empty and adds a top-items
+panel. Kitchen tiles fill the row. The POS context header and the Orders
+primary-action rule remain open.
+
+**Sprint 3 status.** The state and language pass is partly done on 2026-12-09. A
+shared `EmptyState` now covers the POS cart, Orders, Kitchen, Reports and Menu,
+with a next action where one exists. Orders shows a local status confirmation and
+an Undo button when the order rules allow the step back. Save buttons show
+"Saving…". POS, Menu and Cash load errors offer Retry. The cancel dialog says the
+reason is not saved. Copy fixes include "All orders" and "Keep order". Nepali now
+uses the bundled IBM Plex Sans Devanagari face, in the screens and in every dialog,
+and money uses lakh grouping. The POS grid, Menu tables and Cash screen show quiet
+loading skeletons until their data arrives. Still open: the bilingual demo catalog,
+a native-speaker copy review, and a mono fallback for `रू` (JavaFX does not support
+a font-family fallback list).
+
 ## Dependencies and risks
 
 | Risk | Effect | Response |

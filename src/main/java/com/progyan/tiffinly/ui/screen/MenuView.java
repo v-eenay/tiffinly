@@ -5,8 +5,11 @@ import com.progyan.tiffinly.menu.MenuException;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.ui.component.Dialogs;
+import com.progyan.tiffinly.ui.component.EmptyState;
+import com.progyan.tiffinly.ui.component.Skeleton;
 import com.progyan.tiffinly.ui.format.Money;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import com.progyan.tiffinly.ui.icons.Icon;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
@@ -122,7 +125,8 @@ public final class MenuView extends BorderPane {
                 flagColumn("menu.available", Category::available),
                 flagColumn("menu.archived", Category::archived)));
         categoryTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
-        categoryTable.setPlaceholder(placeholder("menu.emptyCategories"));
+        categoryTable.setPlaceholder(placeholder(
+                "menu.emptyCategoriesTitle", "menu.emptyCategories"));
         categoryTable.getSelectionModel().selectedItemProperty()
                 .addListener((observable, previous, selected) -> {
                     showItemsOf(selected);
@@ -160,10 +164,10 @@ public final class MenuView extends BorderPane {
     private VBox itemPane() {
         itemTable.getStyleClass().add("item-table");
         TableColumn<MenuItem, String> name = textColumn("menu.name", MenuItem::name);
-        name.setMinWidth(200);
+        name.setMinWidth(130);
         TableColumn<MenuItem, String> price =
                 textColumn("menu.price", item -> strings.money(item.pricePaisa()));
-        price.setMinWidth(110);
+        price.setMinWidth(90);
         price.setStyle("-fx-font-family: 'IBM Plex Mono'; -fx-alignment: center-right;");
         itemTable.getColumns().setAll(List.of(
                 name,
@@ -171,7 +175,8 @@ public final class MenuView extends BorderPane {
                 flagColumn("menu.available", MenuItem::available),
                 flagColumn("menu.archived", MenuItem::archived)));
         itemTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
-        itemTable.setPlaceholder(placeholder("menu.emptyItems"));
+        itemTable.setPlaceholder(placeholder(
+                "menu.emptyItemsTitle", "menu.emptyItems"));
         itemTable.getSelectionModel().selectedItemProperty()
                 .addListener((observable, previous, selected) -> updateActions());
         VBox.setVgrow(itemTable, Priority.ALWAYS);
@@ -203,6 +208,8 @@ public final class MenuView extends BorderPane {
     // --- data -----------------------------------------------------------------
 
     private void load() {
+        categoryTable.setPlaceholder(Skeleton.rows(6));
+        itemTable.setPlaceholder(Skeleton.rows(6));
         boolean includeArchived = showArchived.isSelected();
         worker.submit(() -> {
             try {
@@ -216,6 +223,10 @@ public final class MenuView extends BorderPane {
     }
 
     private void render(List<Category> categories, List<MenuItem> items) {
+        categoryTable.setPlaceholder(placeholder(
+                "menu.emptyCategoriesTitle", "menu.emptyCategories"));
+        itemTable.setPlaceholder(placeholder(
+                "menu.emptyItemsTitle", "menu.emptyItems"));
         Category selected = selectedCategory();
         String selectedId = selected == null ? null : selected.id();
         loadedCategories = categories;
@@ -385,8 +396,27 @@ public final class MenuView extends BorderPane {
                     : "menu.error.generic";
         }
         String message = key;
-        Platform.runLater(() -> Dialogs.alert(Alert.AlertType.ERROR, owner(),
-                strings.text("menu.error.title"), strings.text(message)).showAndWait());
+        Platform.runLater(() -> {
+            Alert alert = Dialogs.alert(Alert.AlertType.ERROR, owner(),
+                    strings.text("menu.error.title"), strings.text(message));
+            if ("menu.error.load".equals(message)) {
+                categoryTable.setPlaceholder(placeholder(
+                        "menu.emptyCategoriesTitle", "menu.emptyCategories"));
+                itemTable.setPlaceholder(placeholder(
+                        "menu.emptyItemsTitle", "menu.emptyItems"));
+                ButtonType retry = new ButtonType(
+                        strings.text("common.retry"), ButtonBar.ButtonData.OK_DONE);
+                ButtonType close = new ButtonType(
+                        strings.text("menu.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE);
+                alert.getButtonTypes().setAll(retry, close);
+                Dialogs.styleButton(alert.getDialogPane(), retry, "action-primary");
+                if (alert.showAndWait().filter(chosen -> chosen == retry).isPresent()) {
+                    load();
+                }
+                return;
+            }
+            alert.showAndWait();
+        });
     }
 
     private Optional<String> askName(String titleKey, String promptKey, String initial) {
@@ -489,11 +519,8 @@ public final class MenuView extends BorderPane {
         return label;
     }
 
-    private Label placeholder(String key) {
-        Label label = new Label();
-        label.textProperty().bind(strings.bind(key));
-        label.getStyleClass().add("hint");
-        return label;
+    private Node placeholder(String titleKey, String messageKey) {
+        return new EmptyState(strings, Icon.UTENSILS, titleKey, messageKey);
     }
 
     private Button button(String key, Runnable action) {
@@ -521,6 +548,7 @@ public final class MenuView extends BorderPane {
 
     private <T> TableColumn<T, Boolean> flagColumn(String key, Function<T, Boolean> value) {
         TableColumn<T, Boolean> column = new TableColumn<>();
+        column.setMinWidth(40);
         column.textProperty().bind(strings.bind(key));
         column.setCellValueFactory(cell -> new SimpleBooleanProperty(value.apply(cell.getValue())));
         column.setCellFactory(CheckBoxTableCell.forTableColumn(column));

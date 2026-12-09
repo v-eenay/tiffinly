@@ -5,8 +5,11 @@ import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.cash.CashSession;
 import com.progyan.tiffinly.cash.ClosePreview;
 import com.progyan.tiffinly.ui.component.Dialogs;
+import com.progyan.tiffinly.ui.component.EmptyState;
+import com.progyan.tiffinly.ui.component.Skeleton;
 import com.progyan.tiffinly.ui.format.Money;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import com.progyan.tiffinly.ui.icons.Icon;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.concurrent.ExecutorService;
@@ -24,6 +27,8 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -52,20 +57,35 @@ public final class CashView extends BorderPane {
         return thread;
     });
 
-    private final VBox content = new VBox(12);
+    private final GridPane columns = new GridPane();
     private final TextField floatField = new TextField();
     private final Label floatError = new Label();
+    private final Label expectedValue = new Label();
+    private final Label activeOrdersValue = new Label();
 
     private CashSession openSession;
     private CashSession closedSession;
+    private ClosePreview preview;
 
     public CashView(Strings strings, CashService cash) {
         this.strings = strings;
         this.cash = cash;
 
+        expectedValue.getStyleClass().addAll("kpi-value", "mono");
+        activeOrdersValue.getStyleClass().addAll("cash-value", "mono");
+
+        ColumnConstraints left = new ColumnConstraints();
+        left.setPercentWidth(50);
+        ColumnConstraints right = new ColumnConstraints();
+        right.setPercentWidth(50);
+        columns.getColumnConstraints().addAll(left, right);
+        columns.setHgap(16);
+        columns.setMaxWidth(1280);
+        columns.setAlignment(Pos.TOP_LEFT);
+
         getStyleClass().add("cash");
         setTop(header());
-        setCenter(content);
+        setCenter(Skeleton.rows(5));
         strings.localeProperty().addListener((observable, previous, current) -> render());
         load();
     }
@@ -84,6 +104,7 @@ public final class CashView extends BorderPane {
     // --- loading and rendering ------------------------------------------------
 
     private void load() {
+        setCenter(Skeleton.rows(5));
         worker.submit(() -> {
             try {
                 CashSession current = cash.currentSession().orElse(null);
@@ -97,22 +118,101 @@ public final class CashView extends BorderPane {
         });
     }
 
+    /** A load failure takes the skeleton away and offers Retry on the screen itself. */
+    private void showLoadFailure() {
+        Button retry = new Button(strings.text("common.retry"));
+        retry.getStyleClass().add("button");
+        retry.setOnAction(event -> load());
+        setCenter(new EmptyState(strings, Icon.BANKNOTE,
+                "cash.load.failedTitle", "cash.load.failed", retry));
+    }
+
     private void render() {
-        content.getChildren().clear();
+        if (getCenter() != columns) {
+            setCenter(columns);
+        }
+        columns.getChildren().clear();
+        Node left;
+        Node right;
         if (openSession != null) {
-            content.getChildren().add(openPane(openSession));
+            left = openPane(openSession);
+            right = overviewPane(openSession);
+        } else if (closedSession != null) {
+            left = summaryPane(closedSession);
+            right = openForm();
+        } else {
+            left = openForm();
+            right = idlePane();
+        }
+        grow(left);
+        grow(right);
+        columns.add(left, 0, 0);
+        columns.add(right, 1, 0);
+    }
+
+    private static void grow(Node node) {
+        if (node instanceof Region region) {
+            region.setMaxWidth(Double.MAX_VALUE);
+            GridPane.setHgrow(region, Priority.ALWAYS);
+        }
+    }
+
+    /** The open session's expected cash and unfinished orders, worked out by the service. */
+    private Node overviewPane(CashSession session) {
+        if (preview == null || !session.id().equals(preview.sessionId())) {
+            loadPreview(session);
+        }
+        showPreview();
+
+        VBox pane = new VBox(12,
+                sectionTitle("cash.overview"),
+                new VBox(4, boundLabel("cash.expected", "field-label"), expectedValue),
+                valueRow("cash.activeOrders", activeOrdersValue),
+                hintLabel("cash.preview.hint"));
+        pane.getStyleClass().addAll("surface", "cash-pane", "cash-overview");
+        return pane;
+    }
+
+    private Node idlePane() {
+        VBox pane = new VBox(10, sectionTitle("cash.session"), hintLabel("cash.open.hint"));
+        pane.getStyleClass().addAll("surface", "cash-pane");
+        return pane;
+    }
+
+    private void loadPreview(CashSession session) {
+        preview = null;
+        worker.submit(() -> {
+            try {
+                ClosePreview loaded = cash.previewClose(session.id());
+                Platform.runLater(() -> {
+                    if (openSession == null || !openSession.id().equals(session.id())) {
+                        return;
+                    }
+                    preview = loaded;
+                    if (preview != null) {
+                        showPreview();
+                    }
+                });
+            } catch (RuntimeException failure) {
+                // The close dialog reports a real failure; the overview stays quiet.
+            }
+        });
+    }
+
+    private void showPreview() {
+        if (preview == null) {
+            expectedValue.setText("\u2026");
+            activeOrdersValue.setText("\u2026");
             return;
         }
-        if (closedSession != null) {
-            content.getChildren().add(summaryPane(closedSession));
-        }
-        content.getChildren().add(openForm());
+        expectedValue.setText(strings.money(preview.expectedCashPaisa()));
+        activeOrdersValue.setText(Integer.toString(preview.activeOrderCount()));
     }
 
     private Node openPane(CashSession session) {
         Button close = new Button();
         close.textProperty().bind(strings.bind("cash.close"));
-        close.getStyleClass().addAll("button", "cash-close");
+        close.getStyleClass().addAll("button", "action-primary", "cash-close");
         close.setOnAction(event -> closeSession(session));
 
         VBox pane = new VBox(12,
@@ -123,7 +223,6 @@ public final class CashView extends BorderPane {
                         row("cash.openingFloat", strings.money(session.openingFloatPaisa()))),
                 close);
         pane.getStyleClass().addAll("surface", "cash-pane");
-        pane.setMaxWidth(560);
         return pane;
     }
 
@@ -139,7 +238,6 @@ public final class CashView extends BorderPane {
 
         VBox pane = new VBox(12, sectionTitle("cash.summary"), rows);
         pane.getStyleClass().addAll("surface", "cash-pane", "cash-summary");
-        pane.setMaxWidth(520);
         return pane;
     }
 
@@ -165,7 +263,6 @@ public final class CashView extends BorderPane {
 
         VBox pane = new VBox(10, sectionTitle("cash.open"), hintLabel("cash.open.hint"), formRow, floatError);
         pane.getStyleClass().addAll("surface", "cash-pane");
-        pane.setMaxWidth(520);
         return pane;
     }
 
@@ -320,15 +417,26 @@ public final class CashView extends BorderPane {
     }
 
     private Node row(String key, String value) {
-        Label label = new Label();
-        label.textProperty().bind(strings.bind(key));
         Label amount = new Label(value);
         amount.getStyleClass().addAll("cash-value", "mono");
+        return valueRow(key, amount);
+    }
+
+    private Node valueRow(String key, Label value) {
+        Label label = new Label();
+        label.textProperty().bind(strings.bind(key));
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox line = new HBox(8, label, spacer, amount);
+        HBox line = new HBox(8, label, spacer, value);
         line.setAlignment(Pos.CENTER_LEFT);
         return line;
+    }
+
+    private Label boundLabel(String key, String styleClass) {
+        Label label = new Label();
+        label.textProperty().bind(strings.bind(key));
+        label.getStyleClass().add(styleClass);
+        return label;
     }
 
     private Label sectionTitle(String key) {
@@ -360,7 +468,23 @@ public final class CashView extends BorderPane {
                     : "cash.error.generic";
         }
         String message = key;
-        Platform.runLater(() -> Dialogs.alert(Alert.AlertType.ERROR, owner(),
-                strings.text("cash.error.title"), strings.text(message)).showAndWait());
+        Platform.runLater(() -> {
+            Alert alert = Dialogs.alert(Alert.AlertType.ERROR, owner(),
+                    strings.text("cash.error.title"), strings.text(message));
+            if ("cash.error.load".equals(message)) {
+                showLoadFailure();
+                ButtonType retry = new ButtonType(
+                        strings.text("common.retry"), ButtonBar.ButtonData.OK_DONE);
+                ButtonType close = new ButtonType(
+                        strings.text("menu.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE);
+                alert.getButtonTypes().setAll(retry, close);
+                Dialogs.styleButton(alert.getDialogPane(), retry, "action-primary");
+                if (alert.showAndWait().filter(chosen -> chosen == retry).isPresent()) {
+                    load();
+                }
+                return;
+            }
+            alert.showAndWait();
+        });
     }
 }

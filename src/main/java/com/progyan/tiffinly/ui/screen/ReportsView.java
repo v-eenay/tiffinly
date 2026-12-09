@@ -1,17 +1,21 @@
 package com.progyan.tiffinly.ui.screen;
 
+import com.progyan.tiffinly.ui.component.EmptyState;
 import com.progyan.tiffinly.ui.demo.DemoOrder;
 import com.progyan.tiffinly.ui.demo.DemoPayment;
 import com.progyan.tiffinly.ui.demo.DemoStatus;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import com.progyan.tiffinly.ui.icons.Icon;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
@@ -23,11 +27,13 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -55,6 +61,9 @@ public final class ReportsView extends BorderPane {
     private record PaymentRow(DemoPayment payment, int orders, long totalPaisa) {
     }
 
+    private record ItemRow(String name, long quantity, long totalPaisa) {
+    }
+
     private final Strings strings;
     private final DemoStore demo;
 
@@ -72,9 +81,14 @@ public final class ReportsView extends BorderPane {
     private final Label itemsValue = new Label();
     private final Label salesValue = new Label();
     private final Label unpaidValue = new Label();
-    private final Label emptyHint = new Label();
+    private final EmptyState emptyState;
     private final Label status = new Label();
+    private final VBox paymentSection = new VBox(8);
+    private final VBox topItemsSection = new VBox(8);
+    private final VBox topItems = new VBox(4);
+    private final VBox lowerArea = new VBox(16);
 
+    private boolean wideLower;
     private Range range = Range.TODAY;
     private LocalDate fromDate;
     private LocalDate toDate;
@@ -87,12 +101,17 @@ public final class ReportsView extends BorderPane {
         LocalDate today = demo.today();
         fromDate = today;
         toDate = today;
+        emptyState = new EmptyState(strings, Icon.CHART_COLUMN,
+                "reports.emptyTitle", "reports.empty");
 
         getStyleClass().add("reports");
         setTop(header());
         setCenter(body());
         setBottom(statusBar());
         setDates(today, today);
+        layoutLower(0);
+        widthProperty().addListener(
+                (observable, previous, current) -> layoutLower(current.doubleValue()));
 
         demo.addListener(this::render);
         strings.localeProperty().addListener((observable, previous, current) -> {
@@ -121,8 +140,37 @@ public final class ReportsView extends BorderPane {
     }
 
     private Node body() {
-        VBox body = new VBox(16, rangeBar(), kpiRow(), paymentSection());
-        return body;
+        buildPaymentSection();
+        buildTopItems();
+
+        VBox content = new VBox(16, rangeBar(), kpiRow(), emptyState, lowerArea);
+        content.setMaxWidth(1400);
+        content.setAlignment(Pos.TOP_LEFT);
+
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        return scroll;
+    }
+
+    /** Payment rows beside the top items on a wide screen, stacked on a narrow one. */
+    private void layoutLower(double width) {
+        boolean next = width >= 820;
+        if (next == wideLower && !lowerArea.getChildren().isEmpty()) {
+            return;
+        }
+        wideLower = next;
+        lowerArea.getChildren().clear();
+        if (next) {
+            HBox.setHgrow(paymentSection, Priority.ALWAYS);
+            topItemsSection.setPrefWidth(360);
+            topItemsSection.setMinWidth(300);
+            HBox row = new HBox(16, paymentSection, topItemsSection);
+            row.setAlignment(Pos.TOP_LEFT);
+            lowerArea.getChildren().add(row);
+        } else {
+            lowerArea.getChildren().addAll(paymentSection, topItemsSection);
+        }
     }
 
     private Node rangeBar() {
@@ -141,21 +189,24 @@ public final class ReportsView extends BorderPane {
         });
 
         fromPicker.setPrefWidth(140);
+        fromPicker.setMinWidth(120);
+        fromPicker.setMaxWidth(140);
         toPicker.setPrefWidth(140);
+        toPicker.setMinWidth(120);
+        toPicker.setMaxWidth(140);
         useIsoDates(fromPicker);
         useIsoDates(toPicker);
         fromPicker.valueProperty().addListener((observable, previous, current) -> customDate(current, true));
         toPicker.valueProperty().addListener((observable, previous, current) -> customDate(current, false));
 
-        HBox custom = new HBox(8,
-                bound("reports.from", "field-label"), fromPicker,
-                bound("reports.to", "field-label"), toPicker);
+        Label fromLabel = bound("reports.from", "field-label");
+        Label toLabel = bound("reports.to", "field-label");
+        fromLabel.setMinWidth(Region.USE_PREF_SIZE);
+        toLabel.setMinWidth(Region.USE_PREF_SIZE);
+        HBox custom = new HBox(8, fromLabel, fromPicker, toLabel, toPicker);
         custom.setAlignment(Pos.CENTER_LEFT);
 
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-
-        HBox bar = new HBox(8, presets, spacer, custom);
+        FlowPane bar = new FlowPane(8, 8, presets, custom);
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.getStyleClass().add("reports-toolbar");
         return bar;
@@ -187,6 +238,7 @@ public final class ReportsView extends BorderPane {
         ToggleButton button = new ToggleButton();
         button.textProperty().bind(strings.bind(key));
         button.getStyleClass().add("filter-button");
+        button.setMinWidth(Region.USE_PREF_SIZE);
         button.setUserData(value);
         button.setToggleGroup(rangeGroup);
         if (value == Range.TODAY) {
@@ -218,23 +270,28 @@ public final class ReportsView extends BorderPane {
         return tile;
     }
 
-    private Node paymentSection() {
+    private void buildPaymentSection() {
         paymentTable.getStyleClass().add("payment-table");
         paymentTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
         paymentTable.getColumns().setAll(List.of(
                 methodColumn(),
                 countColumn(),
                 amountColumn()));
-
-        emptyHint.textProperty().bind(strings.bind("reports.empty"));
-        emptyHint.getStyleClass().add("hint");
-        emptyHint.setWrapText(true);
         paymentTable.setPlaceholder(new Label());
-        VBox.setVgrow(paymentTable, Priority.ALWAYS);
+        paymentTable.setFixedCellSize(40);
+        paymentTable.setMinHeight(Region.USE_PREF_SIZE);
+        paymentTable.setMaxHeight(Region.USE_PREF_SIZE);
+        paymentTable.setMaxWidth(Double.MAX_VALUE);
 
-        VBox section = new VBox(8,
-                bound("reports.payments", "section-title"), emptyHint, paymentTable);
-        return section;
+        paymentSection.getChildren().setAll(
+                bound("reports.payments", "section-title"), paymentTable);
+    }
+
+    private void buildTopItems() {
+        topItemsSection.getChildren().setAll(
+                bound("reports.topItems", "section-title"), topItems);
+        topItemsSection.getStyleClass().add("surface");
+        topItemsSection.setMaxWidth(Double.MAX_VALUE);
     }
 
     private TableColumn<PaymentRow, String> methodColumn() {
@@ -329,9 +386,56 @@ public final class ReportsView extends BorderPane {
         itemsValue.setText(Long.toString(items));
         salesValue.setText(strings.money(sales));
         unpaidValue.setText(Long.toString(unpaid));
-        paymentTable.setItems(FXCollections.observableArrayList(paymentRows(rows)));
-        emptyHint.setVisible(rows.isEmpty());
-        emptyHint.setManaged(rows.isEmpty());
+
+        List<PaymentRow> paymentRows = paymentRows(rows);
+        paymentTable.setItems(FXCollections.observableArrayList(paymentRows));
+        paymentTable.setPrefHeight(36 + paymentRows.size() * 40 + 2);
+
+        boolean hasOrders = !rows.isEmpty();
+        emptyState.setVisible(!hasOrders);
+        emptyState.setManaged(!hasOrders);
+        paymentSection.setVisible(hasOrders);
+        paymentSection.setManaged(hasOrders);
+        topItemsSection.setVisible(hasOrders);
+        topItemsSection.setManaged(hasOrders);
+        showTopItems(rows);
+    }
+
+    private void showTopItems(List<DemoOrder> orders) {
+        Map<String, long[]> totals = new LinkedHashMap<>();
+        for (DemoOrder order : orders) {
+            for (var line : order.lines()) {
+                long[] values = totals.computeIfAbsent(line.name(), key -> new long[2]);
+                values[0] += line.quantity();
+                values[1] += line.lineTotalPaisa();
+            }
+        }
+        List<ItemRow> top = totals.entrySet().stream()
+                .map(entry -> new ItemRow(entry.getKey(), entry.getValue()[0], entry.getValue()[1]))
+                .sorted(Comparator.comparingLong(ItemRow::totalPaisa).reversed()
+                        .thenComparing(ItemRow::name))
+                .limit(5)
+                .toList();
+
+        List<Node> lines = new ArrayList<>();
+        for (ItemRow item : top) {
+            Label name = new Label(item.name());
+            name.setWrapText(true);
+            name.setMaxWidth(190);
+
+            Label quantity = new Label("\u00D7 " + item.quantity());
+            quantity.getStyleClass().addAll("hint", "mono");
+
+            Label amount = new Label(strings.money(item.totalPaisa()));
+            amount.getStyleClass().addAll("cash-value", "mono");
+
+            Region spacer = new Region();
+            HBox.setHgrow(spacer, Priority.ALWAYS);
+            HBox row = new HBox(8, name, quantity, spacer, amount);
+            row.setAlignment(Pos.CENTER_LEFT);
+            lines.add(row);
+        }
+        topItems.getChildren().setAll(lines);
     }
 
     private List<DemoOrder> ordersInRange() {

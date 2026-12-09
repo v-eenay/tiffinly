@@ -108,20 +108,20 @@ class OrdersViewTest {
         DemoStore demo = store();
         OrdersView view = open(demo);
 
-        onFx(() -> assertEquals("No active orders yet. Save an order on the POS.", emptyText(view)));
+        onFx(() -> assertEquals("No active orders", emptyText(view)));
 
         DemoOrder order = save(demo, DemoPayment.CASH);
         demo.setStatus(order.id(), DemoStatus.READY);
         onFx(() -> filter(view, 1).fire());
 
-        onFx(() -> assertEquals("No orders match this filter or search.", emptyText(view),
+        onFx(() -> assertEquals("No matches", emptyText(view),
                 "with orders elsewhere, the empty state names the filter as the cause"));
     }
 
     private static String emptyText(OrdersView view) {
         javafx.scene.layout.VBox box =
                 (javafx.scene.layout.VBox) table(view).getPlaceholder();
-        return ((javafx.scene.control.Label) box.getChildren().getFirst()).getText();
+        return ((javafx.scene.control.Label) box.lookup(".empty-title")).getText();
     }
 
     // --- harness --------------------------------------------------------------

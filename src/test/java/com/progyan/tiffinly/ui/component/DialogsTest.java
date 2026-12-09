@@ -59,6 +59,24 @@ class DialogsTest {
         });
     }
 
+    @Test
+    void nepaliDialogsUseTheDevanagariFace() throws Exception {
+        onFx(() -> {
+            Dialogs.setNepali(true);
+            try {
+                Alert alert = Dialogs.alert(Alert.AlertType.INFORMATION, null, "Title", "Header");
+                assertTrue(alert.getDialogPane().getStyle().contains("IBM Plex Sans Devanagari"),
+                        "a Nepali dialog uses the Devanagari face");
+            } finally {
+                Dialogs.setNepali(false);
+            }
+
+            Alert english = Dialogs.alert(Alert.AlertType.INFORMATION, null, "Title", "Header");
+            assertTrue(!english.getDialogPane().getStyle().contains("Devanagari"),
+                    "an English dialog keeps IBM Plex Sans");
+        });
+    }
+
     private static void onFx(ThrowingRunnable action) throws Exception {
         CountDownLatch done = new CountDownLatch(1);
         Throwable[] failure = new Throwable[1];

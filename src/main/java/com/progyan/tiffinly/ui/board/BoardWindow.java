@@ -129,6 +129,15 @@ public final class BoardWindow {
         VBox root = new VBox(28, header, tokens, empty);
         root.getStyleClass().add("board");
         root.setAlignment(Pos.CENTER);
+        if ("ne".equals(strings.locale().getLanguage())) {
+            root.getStyleClass().add("nepali");
+        }
+        strings.localeProperty().addListener((observable, previous, current) -> {
+            root.getStyleClass().remove("nepali");
+            if ("ne".equals(current.getLanguage())) {
+                root.getStyleClass().add("nepali");
+            }
+        });
 
         Scene scene = new Scene(root, 900, 580);
         var stylesheet = BoardWindow.class.getResource("/ui/app.css");

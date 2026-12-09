@@ -73,9 +73,10 @@ public final class Strings {
         return bundle(locale.get()).getString(key);
     }
 
-    /** Money text for the current language: the unit comes from the bundle. */
+    /** Money text for the current language: the unit and grouping follow the language. */
     public String money(long paisa) {
-        return Money.npr(paisa, text("money.prefix"));
+        boolean lakh = "ne".equals(locale.get().getLanguage());
+        return Money.npr(paisa, text("money.prefix"), lakh);
     }
 
     /** A label text that follows the current locale. */

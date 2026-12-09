@@ -19,6 +19,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
@@ -36,6 +39,8 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -77,6 +82,18 @@ public final class SettingsView extends BorderPane {
     private final ToggleGroup languageGroup = new ToggleGroup();
     private final Label status = new Label();
     private final Button saveButton = new Button();
+    private final BooleanProperty saving = new SimpleBooleanProperty(false);
+
+    private final ScrollPane formScroll = new ScrollPane();
+    private final VBox formContent = new VBox(16);
+    private VBox languagePane;
+    private VBox businessPane;
+    private VBox paymentsPane;
+    private VBox displayPane;
+    private VBox backupPane;
+    private VBox demoPane;
+    private HBox actionBar;
+    private boolean twoColumn;
 
     public SettingsView(Strings strings, SettingsService settings, DemoStore demo, Runnable openBoard) {
         this.strings = strings;
@@ -92,11 +109,23 @@ public final class SettingsView extends BorderPane {
         backupKeep.setId("backup-keep");
         status.setId("settings-status");
 
+        businessName.setMaxWidth(380);
+        cutoff.setMaxWidth(160);
+        receiptFooter.setMaxWidth(380);
+        receiptMode.setMaxWidth(260);
+        defaultPayment.setMaxWidth(260);
+        backupDir.setMaxWidth(460);
+        backupKeep.setMaxWidth(120);
+
         getStyleClass().add("settings");
         apply(settings.current());
+        buildSections();
         setTop(header());
         setCenter(form());
         setBottom(actionBar());
+        layoutForm(0);
+        widthProperty().addListener(
+                (observable, previous, current) -> layoutForm(current.doubleValue()));
 
         strings.localeProperty().addListener((observable, previous, current) -> {
             syncLanguage();
@@ -128,20 +157,61 @@ public final class SettingsView extends BorderPane {
         return header;
     }
 
-    private Node form() {
-        VBox content = new VBox(12,
-                languageSection(),
-                businessSection(),
-                paymentsSection(),
-                displaySection(),
-                backupSection(),
-                demoSection());
-        content.getStyleClass().add("settings-form");
+    private void buildSections() {
+        languagePane = languageSection();
+        businessPane = businessSection();
+        paymentsPane = paymentsSection();
+        displayPane = displaySection();
+        backupPane = backupSection();
+        demoPane = demoSection();
+    }
 
-        ScrollPane scroll = new ScrollPane(content);
-        scroll.setFitToWidth(true);
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        return scroll;
+    private Node form() {
+        formContent.getStyleClass().add("settings-form");
+        formScroll.setContent(formContent);
+        formScroll.setFitToWidth(true);
+        formScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        return formScroll;
+    }
+
+    /** One column on a narrow screen; two columns from 1100px, with a capped width. */
+    private void layoutForm(double width) {
+        boolean next = width >= 1100;
+        if (next == twoColumn && !formContent.getChildren().isEmpty()) {
+            return;
+        }
+        twoColumn = next;
+        double contentWidth = twoColumn ? 1360 : 660;
+        for (VBox section : List.of(languagePane, businessPane, paymentsPane,
+                displayPane, backupPane, demoPane)) {
+            section.setMaxWidth(twoColumn ? Double.MAX_VALUE : contentWidth);
+        }
+
+        formContent.getChildren().clear();
+        if (twoColumn) {
+            GridPane grid = new GridPane();
+            grid.setHgap(16);
+            grid.setVgap(16);
+            ColumnConstraints left = new ColumnConstraints();
+            left.setPercentWidth(50);
+            ColumnConstraints right = new ColumnConstraints();
+            right.setPercentWidth(50);
+            grid.getColumnConstraints().addAll(left, right);
+            grid.add(languagePane, 0, 0, 2, 1);
+            grid.add(businessPane, 0, 1);
+            grid.add(displayPane, 1, 1);
+            grid.add(paymentsPane, 0, 2);
+            grid.add(backupPane, 1, 2);
+            grid.add(demoPane, 0, 3, 2, 1);
+            formContent.getChildren().add(grid);
+        } else {
+            formContent.getChildren().addAll(languagePane, businessPane, paymentsPane,
+                    displayPane, backupPane, demoPane);
+        }
+        formContent.setMaxWidth(contentWidth);
+        if (actionBar != null) {
+            actionBar.setMaxWidth(contentWidth);
+        }
     }
 
     private VBox languageSection() {
@@ -228,17 +298,19 @@ public final class SettingsView extends BorderPane {
     }
 
     private Node actionBar() {
-        saveButton.textProperty().bind(strings.bind("settings.save"));
+        saveButton.textProperty().bind(Bindings.when(saving)
+                .then(strings.bind("settings.saving"))
+                .otherwise(strings.bind("settings.save")));
         saveButton.getStyleClass().addAll("action-primary", "save-settings");
         saveButton.setOnAction(event -> save());
 
         status.getStyleClass().add("hint");
         status.setWrapText(true);
 
-        HBox bar = new HBox(12, saveButton, status);
-        bar.setAlignment(Pos.CENTER_LEFT);
-        bar.getStyleClass().add("settings-actions");
-        return bar;
+        actionBar = new HBox(12, saveButton, status);
+        actionBar.setAlignment(Pos.CENTER_LEFT);
+        actionBar.getStyleClass().add("settings-actions");
+        return actionBar;
     }
 
     // --- saving ---------------------------------------------------------------
@@ -265,22 +337,26 @@ public final class SettingsView extends BorderPane {
                 backupDir.getText(),
                 backupKeep.getValue() == null ? 0 : backupKeep.getValue());
 
+        saving.set(true);
         saveButton.setDisable(true);
         worker.submit(() -> {
             try {
                 SettingsSnapshot saved = settings.save(next);
                 Platform.runLater(() -> {
+                    saving.set(false);
                     saveButton.setDisable(false);
                     apply(saved);
                     showSaved("settings.saved");
                 });
             } catch (SettingsException failure) {
                 Platform.runLater(() -> {
+                    saving.set(false);
                     saveButton.setDisable(false);
                     showError(keyOf(failure));
                 });
             } catch (RuntimeException failure) {
                 Platform.runLater(() -> {
+                    saving.set(false);
                     saveButton.setDisable(false);
                     showError("settings.error.generic");
                 });
@@ -369,7 +445,6 @@ public final class SettingsView extends BorderPane {
         box.getChildren().add(bound(titleKey, "section-title"));
         box.getChildren().addAll(children);
         box.getStyleClass().addAll("surface", "settings-section");
-        box.setMaxWidth(660);
         return box;
     }
 

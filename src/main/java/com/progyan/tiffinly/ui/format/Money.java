@@ -17,10 +17,38 @@ public final class Money {
     }
 
     public static String npr(long paisa, String unit) {
+        return npr(paisa, unit, false);
+    }
+
+    /**
+     * @param lakhGrouping true for the Nepali 1,23,456.00 grouping, false for 123,456.00
+     */
+    public static String npr(long paisa, String unit, boolean lakhGrouping) {
         long rupees = paisa / 100;
         long remainder = Math.abs(paisa % 100);
         String sign = paisa < 0 ? "-" : "";
-        return String.format(Locale.ROOT, "%s%s %,d.%02d", sign, unit, Math.abs(rupees), remainder);
+        String grouped = lakhGrouping
+                ? groupLakh(Math.abs(rupees))
+                : String.format(Locale.ROOT, "%,d", Math.abs(rupees));
+        return String.format(Locale.ROOT, "%s%s %s.%02d", sign, unit, grouped, remainder);
+    }
+
+    /** 123456 becomes 1,23,456: the last three digits, then pairs. */
+    private static String groupLakh(long rupees) {
+        String digits = Long.toString(rupees);
+        if (digits.length() <= 3) {
+            return digits;
+        }
+        String lastThree = digits.substring(digits.length() - 3);
+        String rest = digits.substring(0, digits.length() - 3);
+        StringBuilder grouped = new StringBuilder();
+        int end = rest.length();
+        while (end > 2) {
+            grouped.insert(0, "," + rest.substring(end - 2, end));
+            end -= 2;
+        }
+        grouped.insert(0, rest.substring(0, end));
+        return grouped + "," + lastThree;
     }
 
     /**
