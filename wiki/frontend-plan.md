@@ -1,5 +1,9 @@
 # Frontend-first plan
 
+> **Status 2026-12-09.** The demo pass and the polish sprints are complete. The work
+> that replaces the demo store with real services is in the
+> [frontend completion plan](frontend-completion-plan.md).
+
 Decided with the business owner on 2026-12-08. The frontend is finished, and shown to people, before backend work resumes. This changes sequencing only: no product rule is moved earlier, and every backend step in [testing and build](testing-and-build.md) keeps its exit gate. Product rules stay in [domain](domain.md); this page records UI scope, the demo state that stands in for unbuilt services, and what is explicitly not real yet.
 
 ## Where the frontend stands
