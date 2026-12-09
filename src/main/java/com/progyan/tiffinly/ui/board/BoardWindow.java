@@ -20,6 +20,7 @@ import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Screen;
@@ -128,13 +129,18 @@ public final class BoardWindow {
     private void build(Window owner) {
         Label branch = new Label(branchName.get());
         branch.getStyleClass().add("board-branch");
+        // A long business name must not push the clock or the title off screen.
+        branch.setMaxWidth(480);
+        branch.setMinWidth(0);
 
         Label title = new Label();
         title.textProperty().bind(strings.bind("board.title"));
         title.getStyleClass().add("board-title");
+        title.setMinWidth(Region.USE_PREF_SIZE);
 
         clock = new Label();
         clock.getStyleClass().addAll("board-clock", "mono");
+        clock.setMinWidth(Region.USE_PREF_SIZE);
         updateClock();
 
         Label chip = new Label();
