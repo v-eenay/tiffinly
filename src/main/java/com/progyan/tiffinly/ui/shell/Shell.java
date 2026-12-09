@@ -4,11 +4,13 @@ import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.board.BoardWindow;
+import com.progyan.tiffinly.ui.component.BrandMark;
 import com.progyan.tiffinly.ui.component.Dialogs;
 import com.progyan.tiffinly.ui.demo.DemoPayment;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.icons.Lucide;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import com.progyan.tiffinly.ui.motion.Motion;
 import com.progyan.tiffinly.ui.screen.CashView;
 import com.progyan.tiffinly.ui.screen.KitchenView;
 import com.progyan.tiffinly.ui.screen.MenuView;
@@ -16,6 +18,7 @@ import com.progyan.tiffinly.ui.screen.OrdersView;
 import com.progyan.tiffinly.ui.screen.PosView;
 import com.progyan.tiffinly.ui.screen.ReportsView;
 import com.progyan.tiffinly.ui.screen.SettingsView;
+import javafx.beans.binding.Bindings;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -46,6 +49,9 @@ import java.util.function.Consumer;
  */
 public final class Shell {
 
+    /** Shown in the rail footer; raise it when the product version changes. */
+    private static final String VERSION = "0.1";
+
     private final Strings strings;
     private final MenuService menuService;
     private final CashService cashService;
@@ -58,6 +64,7 @@ public final class Shell {
     private final Map<ViewId, Node> views = new EnumMap<>(ViewId.class);
 
     private ViewId current;
+    private Consumer<String> titleListener;
 
     public Shell(Strings strings, MenuService menuService, CashService cashService,
                  DemoStore demoStore, SettingsService settingsService) {
@@ -67,7 +74,8 @@ public final class Shell {
         this.demoStore = demoStore;
         this.settingsService = settingsService;
         this.board = new BoardWindow(strings, demoStore,
-                () -> settingsService.current().displayMaxTokens());
+                () -> settingsService.current().displayMaxTokens(),
+                () -> settingsService.current().businessName());
 
         root.getStyleClass().add("shell");
         content.getStyleClass().add("content");
@@ -99,6 +107,19 @@ public final class Shell {
         return root;
     }
 
+    /** The window title follows the visible screen, so the OS window names it. */
+    public void setTitleListener(Consumer<String> listener) {
+        this.titleListener = listener;
+        notifyTitle();
+    }
+
+    private void notifyTitle() {
+        if (titleListener != null && current != null) {
+            titleListener.accept(strings.text(current.labelKey()));
+        }
+    }
+
+
     /** Nepali uses the bundled Devanagari face; Latin keeps IBM Plex Sans. */
     private void applyLanguage(Locale locale) {
         boolean nepali = "ne".equals(locale.getLanguage());
@@ -119,6 +140,8 @@ public final class Shell {
         navButtons.get(id).setSelected(true);
         content.getChildren().setAll(views.computeIfAbsent(id, this::createView));
         current = id;
+        Motion.fadeIn(content);
+        notifyTitle();
     }
 
     /**
@@ -181,25 +204,62 @@ public final class Shell {
     private Node rail() {
         VBox rail = new VBox();
         rail.getStyleClass().add("rail");
-        rail.setPrefWidth(176);
-        rail.setMinWidth(176);
+        rail.setPrefWidth(184);
+        rail.setMinWidth(184);
 
+        VBox nav = new VBox(2);
+        ToggleGroup navGroup = new ToggleGroup();
+        nav.getChildren().addAll(
+                groupLabel("rail.sell"),
+                navButton(ViewId.POS, navGroup),
+                navButton(ViewId.ORDERS, navGroup),
+                navButton(ViewId.KITCHEN, navGroup),
+                groupLabel("rail.manage"),
+                navButton(ViewId.MENU, navGroup),
+                navButton(ViewId.CASH, navGroup),
+                navButton(ViewId.REPORTS, navGroup));
+        onSelection(navGroup, selected -> select((ViewId) selected.getUserData()));
+        VBox.setVgrow(nav, Priority.ALWAYS);
+
+        ToggleButton settings = navButton(ViewId.SETTINGS, navGroup);
+        rail.getChildren().addAll(brand(), nav, settings, languageBar(), footer());
+        return rail;
+    }
+
+    /** Mark, wordmark and a hairline; the product lockup at the top of the rail. */
+    private Node brand() {
         Label wordmark = new Label();
         wordmark.textProperty().bind(strings.bind("app.title"));
         wordmark.getStyleClass().add("rail-wordmark");
 
-        VBox nav = new VBox(2);
-        ToggleGroup navGroup = new ToggleGroup();
-        for (ViewId id : ViewId.values()) {
-            ToggleButton button = navButton(id, navGroup);
-            navButtons.put(id, button);
-            nav.getChildren().add(button);
-        }
-        onSelection(navGroup, selected -> select((ViewId) selected.getUserData()));
-        VBox.setVgrow(nav, Priority.ALWAYS);
+        HBox lockup = new HBox(10, new BrandMark(28), wordmark);
+        lockup.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        lockup.getStyleClass().add("rail-brand");
+        return lockup;
+    }
 
-        rail.getChildren().addAll(wordmark, nav, languageBar());
-        return rail;
+    /** Branch and version: quiet, at the foot of the rail. */
+    private Node footer() {
+        Label branch = new Label(settingsService.current().businessName());
+        branch.getStyleClass().add("rail-branch");
+        branch.setWrapText(true);
+
+        Label version = new Label();
+        version.textProperty().bind(Bindings.createStringBinding(
+                () -> String.format(strings.text("rail.version"), VERSION),
+                strings.localeProperty()));
+        version.getStyleClass().add("rail-version");
+
+        VBox footer = new VBox(2, branch, version);
+        footer.getStyleClass().add("rail-footer");
+        return footer;
+    }
+
+    private Label groupLabel(String key) {
+        Label label = new Label();
+        label.textProperty().bind(strings.bind(key));
+        label.getStyleClass().add("rail-group");
+        return label;
     }
 
     private ToggleButton navButton(ViewId id, ToggleGroup group) {
@@ -216,6 +276,7 @@ public final class Shell {
         button.setToggleGroup(group);
         button.getStyleClass().add("nav-button");
         button.setMaxWidth(Double.MAX_VALUE);
+        navButtons.put(id, button);
         return button;
     }
 

@@ -218,6 +218,20 @@ loading skeletons until their data arrives. Still open: the bilingual demo catal
 a native-speaker copy review, and a mono fallback for `रू` (JavaFX does not support
 a font-family fallback list).
 
+**Sprint 4 status.** The motion, brand and responsive finish pass is done on
+2026-12-09, apart from the manual scaling check. A `Motion` component holds two
+durations (120ms and 180ms) and one ease-out curve: screens fade in, the token card
+pops in and fades out, and a new board token fades in. Pressed states add a 1px
+sink and an ink border. Payment chips show their F-key, Orders shows `Ctrl+F`, and
+the POS and Settings screens list the shortcuts. Settings has a Reduce motion
+switch that applies at once and is stored with the other settings. The rail now
+has a mark, a grouped Sell/Manage list, Settings pinned at the foot, and a branch
+and version footer. The board shows the branch, a clock, a collect line and scales
+for a TV versus a window. The window title follows the screen, and the window icon
+uses the mark. Orders and Kitchen gained a count line. Still open: the 125% and
+150% Windows scaling check, the range and oldest-order parts of the context line,
+and the POS session header from Sprint 2.
+
 ## Dependencies and risks
 
 | Risk | Effect | Response |

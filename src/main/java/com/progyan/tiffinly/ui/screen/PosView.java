@@ -17,6 +17,7 @@ import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.format.Money;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.icons.Icon;
+import com.progyan.tiffinly.ui.motion.Motion;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -90,10 +91,12 @@ public final class PosView extends BorderPane {
     private final EmptyState cartEmpty;
     private final Skeleton skeleton = Skeleton.cards(9);
     private final Label totalValue = new Label();
+    private final Label lastToken = new Label();
     private final Button saveButton = new Button();
     private final ToggleGroup paymentGroup = new ToggleGroup();
     private final StackPane tokenLayer = new StackPane();
     private final Label tokenValue = new Label();
+    private VBox tokenCard;
 
     private List<MenuItem> items = List.of();
     private Category shownCategory;
@@ -188,6 +191,7 @@ public final class PosView extends BorderPane {
         card.getStyleClass().add("token-card");
         card.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
 
+        tokenCard = card;
         tokenLayer.getChildren().add(card);
         tokenLayer.getStyleClass().add("token-layer");
         tokenLayer.setMouseTransparent(true);
@@ -323,6 +327,15 @@ public final class PosView extends BorderPane {
         lines.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(lines, Priority.ALWAYS);
 
+        Label cartTitle = boundLabel("pos.cart", "section-title");
+        lastToken.getStyleClass().addAll("hint", "mono", "last-token");
+        lastToken.setVisible(false);
+        lastToken.setManaged(false);
+        Region headSpacer = new Region();
+        HBox.setHgrow(headSpacer, Priority.ALWAYS);
+        HBox cartHead = new HBox(8, cartTitle, headSpacer, lastToken);
+        cartHead.setAlignment(Pos.CENTER_LEFT);
+
         Label totalLabel = boundLabel("pos.total", "total-label");
         totalValue.getStyleClass().addAll("total-value", "mono");
         Region totalSpacer = new Region();
@@ -341,8 +354,11 @@ public final class PosView extends BorderPane {
         Label saveHint = boundLabel("pos.save.hint", "hint");
         saveHint.setWrapText(true);
 
+        Label shortcuts = boundLabel("pos.shortcuts", "hint");
+        shortcuts.setWrapText(true);
+
         VBox cart = new VBox(10,
-                boundLabel("pos.cart", "section-title"), lines, totalRow, paymentBar(), saveButton, saveHint);
+                cartHead, lines, totalRow, paymentBar(), saveButton, shortcuts, saveHint);
         cart.getStyleClass().addAll("surface", "cart");
         cart.setPrefWidth(340);
         cart.setMinWidth(320);
@@ -355,12 +371,19 @@ public final class PosView extends BorderPane {
         bar.setHgap(6);
         bar.setVgap(6);
 
-        for (DemoPayment mode : DemoPayment.values()) {
+        DemoPayment[] modes = DemoPayment.values();
+        for (int index = 0; index < modes.length; index++) {
+            DemoPayment mode = modes[index];
             ToggleButton button = new ToggleButton();
             button.textProperty().bind(strings.bind(mode.labelKey()));
             button.getStyleClass().add("pay-button");
             button.setUserData(mode);
             button.setToggleGroup(paymentGroup);
+            Label key = new Label("F" + (index + 1));
+            key.getStyleClass().add("shortcut");
+            button.setGraphic(key);
+            button.setContentDisplay(ContentDisplay.LEFT);
+            button.setGraphicTextGap(6);
             if (mode == payment) {
                 button.setSelected(true);
             }
@@ -535,13 +558,21 @@ public final class PosView extends BorderPane {
 
     private void showToken(DemoOrder order) {
         tokenValue.setText(order.tokenLabel());
+        lastToken.setText(String.format(strings.text("pos.lastToken"), order.tokenLabel()));
+        lastToken.setVisible(true);
+        lastToken.setManaged(true);
+
+        tokenLayer.setOpacity(1);
         tokenLayer.setVisible(true);
         tokenLayer.setManaged(true);
+        Motion.popIn(tokenCard);
+
         PauseTransition hide = new PauseTransition(Duration.seconds(2));
-        hide.setOnFinished(event -> {
+        hide.setOnFinished(event -> Motion.fadeOut(tokenLayer, () -> {
+            tokenLayer.setOpacity(1);
             tokenLayer.setVisible(false);
             tokenLayer.setManaged(false);
-        });
+        }));
         hide.play();
     }
 

@@ -64,6 +64,7 @@ public final class OrdersView extends BorderPane {
     private final Button readyButton = new Button();
     private final Button completeButton = new Button();
     private final Button cancelButton = new Button();
+    private final Label context = new Label();
     private final HBox notice = new HBox(8);
     private final Label noticeText = new Label();
     private final Button undoButton = new Button();
@@ -99,6 +100,8 @@ public final class OrdersView extends BorderPane {
     private Node header() {
         Label title = boundLabel("nav.orders", "view-title");
         Label chip = boundLabel("ui.demo", "chip");
+        context.getStyleClass().add("view-subtitle");
+        VBox heading = new VBox(2, title, context);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -111,7 +114,7 @@ public final class OrdersView extends BorderPane {
         board.getStyleClass().add("button");
         board.setOnAction(event -> openBoard.run());
 
-        HBox header = new HBox(10, title, chip, spacer, reprint, announce, board);
+        HBox header = new HBox(10, heading, chip, spacer, reprint, announce, board);
         header.getStyleClass().add("view-header");
         header.setAlignment(Pos.CENTER_LEFT);
         return header;
@@ -136,7 +139,9 @@ public final class OrdersView extends BorderPane {
         search.textProperty().addListener((observable, previous, current) -> render());
         HBox.setHgrow(search, Priority.ALWAYS);
 
-        HBox filters = new HBox(8, filterBar(), search);
+        Label searchKey = new Label("Ctrl+F");
+        searchKey.getStyleClass().add("shortcut");
+        HBox filters = new HBox(8, filterBar(), search, searchKey);
         filters.setAlignment(Pos.CENTER_LEFT);
 
         table.getStyleClass().add("orders-table");
@@ -259,6 +264,8 @@ public final class OrdersView extends BorderPane {
 
     private void render() {
         List<DemoOrder> rows = visible();
+        long active = demo.orders().stream().filter(order -> order.status().active()).count();
+        context.setText(String.format(strings.text("orders.context"), active));
         table.setItems(FXCollections.observableArrayList(rows));
         if (selectedId != null) {
             rows.stream()

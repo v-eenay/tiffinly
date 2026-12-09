@@ -4,6 +4,9 @@ import com.progyan.tiffinly.ui.demo.DemoOrder;
 import com.progyan.tiffinly.ui.demo.DemoStatus;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import com.progyan.tiffinly.ui.motion.Motion;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -24,6 +27,7 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.Duration;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 /**
  * The customer ready board: the newest ready tokens on their own stage.
@@ -36,23 +40,29 @@ import java.util.function.IntSupplier;
 public final class BoardWindow {
 
     private static final long HIGHLIGHT_MILLIS = 10_000;
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
 
     private final Strings strings;
     private final DemoStore demo;
     private final IntSupplier displayLimit;
+    private final Supplier<String> branchName;
     private final TilePane tokens = new TilePane();
     private final Label empty = new Label();
     private final Map<String, Long> highlightUntil = new HashMap<>();
     private final Timeline ticker;
 
     private Stage stage;
+    private VBox root;
+    private Label clock;
     private Set<String> knownReady = new HashSet<>();
     private boolean firstRender = true;
 
-    public BoardWindow(Strings strings, DemoStore demo, IntSupplier displayLimit) {
+    public BoardWindow(Strings strings, DemoStore demo, IntSupplier displayLimit,
+                       Supplier<String> branchName) {
         this.strings = strings;
         this.demo = demo;
         this.displayLimit = displayLimit;
+        this.branchName = branchName;
 
         tokens.getStyleClass().add("board-tokens");
         tokens.setPrefColumns(3);
@@ -65,6 +75,7 @@ public final class BoardWindow {
         empty.setWrapText(true);
 
         ticker = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
+            updateClock();
             if (stage != null && stage.isShowing()) {
                 render();
             }
@@ -115,18 +126,30 @@ public final class BoardWindow {
     }
 
     private void build(Window owner) {
+        Label branch = new Label(branchName.get());
+        branch.getStyleClass().add("board-branch");
+
         Label title = new Label();
         title.textProperty().bind(strings.bind("board.title"));
         title.getStyleClass().add("board-title");
+
+        clock = new Label();
+        clock.getStyleClass().addAll("board-clock", "mono");
+        updateClock();
 
         Label chip = new Label();
         chip.textProperty().bind(strings.bind("ui.demo"));
         chip.getStyleClass().add("chip");
 
-        HBox header = new HBox(12, title, chip);
+        HBox header = new HBox(16, branch, title, chip, clock);
         header.setAlignment(Pos.CENTER);
 
-        VBox root = new VBox(28, header, tokens, empty);
+        Label collect = new Label();
+        collect.textProperty().bind(strings.bind("board.collect"));
+        collect.getStyleClass().add("board-collect");
+        collect.setWrapText(true);
+
+        root = new VBox(28, header, tokens, empty, collect);
         root.getStyleClass().add("board");
         root.setAlignment(Pos.CENTER);
         if ("ne".equals(strings.locale().getLanguage())) {
@@ -173,13 +196,33 @@ public final class BoardWindow {
             stage.setY(bounds.getMinY());
             stage.setWidth(bounds.getWidth());
             stage.setHeight(bounds.getHeight());
+            applyScale(bounds.getHeight());
             return true;
         }
         stage.setFullScreen(false);
         stage.setWidth(900);
         stage.setHeight(580);
         stage.centerOnScreen();
+        applyScale(580);
         return false;
+    }
+
+    /** Size the board for the screen it sits on: a TV needs larger type than a window. */
+    private void applyScale(double height) {
+        if (root != null) {
+            root.getStyleClass().removeAll("board-compact", "board-large");
+            if (height >= 1000) {
+                root.getStyleClass().add("board-large");
+            } else if (height < 760) {
+                root.getStyleClass().add("board-compact");
+            }
+        }
+    }
+
+    private void updateClock() {
+        if (clock != null) {
+            clock.setText(LocalTime.now().format(CLOCK));
+        }
     }
 
     private void render() {
@@ -208,6 +251,7 @@ public final class BoardWindow {
         Long until = highlightUntil.get(order.id());
         if (until != null && until > now) {
             label.getStyleClass().add("board-token-new");
+            Motion.highlight(label);
         }
         return label;
     }

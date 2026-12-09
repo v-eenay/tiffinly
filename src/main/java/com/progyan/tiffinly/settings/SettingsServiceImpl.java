@@ -33,6 +33,7 @@ public class SettingsServiceImpl implements SettingsService {
     static final String BACKUP_DIR = "backup_dir";
     static final String BACKUP_KEEP = "backup_keep";
     static final String LANGUAGE = "language";
+    static final String REDUCE_MOTION = "reduce_motion";
 
     private static final String DEFAULT_BUSINESS_NAME = "Tiffinly Canteen";
     private static final int DEFAULT_DISPLAY_TOKENS = 12;
@@ -48,6 +49,7 @@ public class SettingsServiceImpl implements SettingsService {
 
     private volatile SettingsSnapshot current;
     private volatile String language = DEFAULT_LANGUAGE;
+    private volatile boolean reduceMotion;
 
     SettingsServiceImpl(JdbcSettingsRepository repository, AppIdentity identity,
                         AppSettings appSettings, Clock clock) {
@@ -66,6 +68,11 @@ public class SettingsServiceImpl implements SettingsService {
     @Override
     public String language() {
         return language;
+    }
+
+    @Override
+    public boolean reduceMotion() {
+        return reduceMotion;
     }
 
     @Override
@@ -122,6 +129,13 @@ public class SettingsServiceImpl implements SettingsService {
         language = code;
     }
 
+    @Override
+    @Transactional
+    public void saveReduceMotion(boolean reduced) {
+        write(REDUCE_MOTION, Boolean.toString(reduced));
+        reduceMotion = reduced;
+    }
+
     private void write(String key, String value) {
         repository.upsert(identity.branchId(), key, value,
                 OffsetDateTime.now(clock).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
@@ -131,6 +145,7 @@ public class SettingsServiceImpl implements SettingsService {
         Map<String, String> values = repository.values(identity.branchId());
         String storedLanguage = values.getOrDefault(LANGUAGE, DEFAULT_LANGUAGE);
         language = LANGUAGES.contains(storedLanguage) ? storedLanguage : DEFAULT_LANGUAGE;
+        reduceMotion = flag(values.get(REDUCE_MOTION), false);
         current = new SettingsSnapshot(
                 text(values, BUSINESS_NAME, DEFAULT_BUSINESS_NAME),
                 time(values.get(CUTOFF)),
@@ -193,6 +208,7 @@ public class SettingsServiceImpl implements SettingsService {
     /** For tests and dependent wiring that need the package-private keys. */
     static List<String> keys() {
         return List.of(BUSINESS_NAME, CUTOFF, RECEIPT_MODE, RECEIPT_FOOTER, DEFAULT_PAYMENT,
-                PRINT_AUTO, ANNOUNCE_AUTO, DISPLAY_MAX_TOKENS, BACKUP_DIR, BACKUP_KEEP, LANGUAGE);
+                PRINT_AUTO, ANNOUNCE_AUTO, DISPLAY_MAX_TOKENS, BACKUP_DIR, BACKUP_KEEP, LANGUAGE,
+                REDUCE_MOTION);
     }
 }

@@ -16,6 +16,7 @@ import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.settings.SettingsSnapshot;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import com.progyan.tiffinly.ui.motion.Motion;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
@@ -121,6 +123,22 @@ class SettingsViewTest {
         });
 
         onFx(() -> assertEquals("ne", strings.locale().getLanguage()));
+    }
+
+    @Test
+    void reduceMotionAppliesAtOnceAndSaves() throws Exception {
+        SettingsService settings = mockService();
+        SettingsView view = open(new Strings(Locale.ENGLISH), settings);
+        CheckBox reduce = (CheckBox) view.lookup("#reduce-motion");
+
+        onFx(reduce::fire);
+
+        assertTrue(Motion.reduced(), "the screen stops animating before the save");
+        verify(settings, timeout(2000)).saveReduceMotion(true);
+
+        onFx(reduce::fire);
+        verify(settings, timeout(2000)).saveReduceMotion(false);
+        Motion.setReduced(false);
     }
 
     // --- harness --------------------------------------------------------------

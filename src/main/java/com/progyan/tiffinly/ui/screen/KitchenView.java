@@ -37,6 +37,7 @@ public final class KitchenView extends BorderPane {
     private final Strings strings;
     private final DemoStore demo;
     private final TilePane grid = new TilePane();
+    private final Label context = new Label();
 
     public KitchenView(Strings strings, DemoStore demo) {
         this.strings = strings;
@@ -60,10 +61,13 @@ public final class KitchenView extends BorderPane {
         chip.textProperty().bind(strings.bind("ui.demo"));
         chip.getStyleClass().add("chip");
 
+        context.getStyleClass().add("view-subtitle");
+        VBox heading = new VBox(2, title, context);
+
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox header = new HBox(10, title, chip, spacer);
+        HBox header = new HBox(10, heading, chip, spacer);
         header.getStyleClass().add("view-header");
         header.setAlignment(Pos.CENTER_LEFT);
         return header;
@@ -106,6 +110,7 @@ public final class KitchenView extends BorderPane {
                         .comparingInt((DemoOrder order) -> order.status() == DemoStatus.PENDING ? 0 : 1)
                         .thenComparingInt(DemoOrder::token))
                 .toList();
+        context.setText(String.format(strings.text("kitchen.context"), orders.size()));
 
         if (orders.isEmpty()) {
             grid.getChildren().setAll(new EmptyState(strings, Icon.CHEF_HAT,

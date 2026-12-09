@@ -4,8 +4,10 @@ import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.common.config.AppSettings;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.settings.SettingsService;
+import com.progyan.tiffinly.ui.component.BrandMark;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import com.progyan.tiffinly.ui.motion.Motion;
 import com.progyan.tiffinly.ui.shell.Shell;
 import com.progyan.tiffinly.ui.style.Fonts;
 import javafx.application.Application;
@@ -53,6 +55,7 @@ public class TiffinlyApplication extends Application {
     @Override
     public void start(Stage primaryStage) {
         SettingsService settingsService = context.getBean(SettingsService.class);
+        Motion.setReduced(settingsService.reduceMotion());
         Strings strings = new Strings(Locale.forLanguageTag(settingsService.language()));
         AppSettings settings = context.getBean(AppSettings.class);
         DemoStore demoStore = new DemoStore(
@@ -71,7 +74,8 @@ public class TiffinlyApplication extends Application {
         }
         shell.installShortcuts(scene);
 
-        primaryStage.setTitle("Tiffinly");
+        shell.setTitleListener(screen -> primaryStage.setTitle(screen + " · Tiffinly"));
+        primaryStage.getIcons().add(BrandMark.icon(64));
         primaryStage.setMinWidth(900);
         primaryStage.setMinHeight(600);
         primaryStage.setScene(scene);

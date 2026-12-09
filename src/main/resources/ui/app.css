@@ -66,11 +66,38 @@
     -fx-spacing: 4;
 }
 
+.rail-brand {
+    -fx-alignment: center-left;
+    -fx-padding: 0 0 20 8;
+}
+
 .rail-wordmark {
     -fx-text-fill: #ffffff;
-    -fx-font-size: 18px;
+    -fx-font-size: 17px;
     -fx-font-weight: bold;
-    -fx-padding: 0 0 16 8;
+}
+
+.rail-group {
+    -fx-text-fill: #b9bdaf;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-padding: 12 8 4 8;
+}
+
+.rail-footer {
+    -fx-padding: 12 8 0 8;
+    -fx-border-color: #4d5148 transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.rail-branch {
+    -fx-text-fill: #e6e4da;
+    -fx-font-size: 11px;
+}
+
+.rail-version {
+    -fx-text-fill: #b9bdaf;
+    -fx-font-size: 10px;
 }
 
 .nav-button {
@@ -84,6 +111,11 @@
 
 .nav-button:hover {
     -fx-background-color: derive(-ui-rail, 14%);
+}
+
+.nav-button:pressed {
+    -fx-background-color: derive(-ui-rail, 24%);
+    -fx-translate-y: 1;
 }
 
 .nav-button:selected {
@@ -218,6 +250,23 @@
     -fx-text-fill: -ui-ink;
 }
 
+.view-subtitle {
+    -fx-font-size: 12px;
+    -fx-text-fill: -ui-muted;
+}
+
+/* Keyboard hint: small, mono, quiet until the user looks for it. */
+.shortcut {
+    -fx-background-color: -ui-bg;
+    -fx-border-color: -ui-border;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+    -fx-padding: 1 5 1 5;
+    -fx-font-family: "IBM Plex Mono";
+    -fx-font-size: 10px;
+    -fx-text-fill: -ui-muted;
+}
+
 .section-title {
     -fx-font-size: 14px;
     -fx-font-weight: bold;
@@ -268,6 +317,17 @@
 .button:hover {
     -fx-border-color: -ui-accent;
     -fx-background-color: -ui-accent-soft;
+}
+
+/* Pressed: the control sinks 1px and takes an ink border. */
+.button:pressed,
+.item-button:pressed,
+.category-button:pressed,
+.filter-button:pressed,
+.pay-button:pressed,
+.qty-button:pressed {
+    -fx-border-color: -ui-ink;
+    -fx-translate-y: 1;
 }
 
 .button:disabled {
@@ -441,6 +501,13 @@
     -fx-text-fill: #ffffff;
 }
 
+.filter-button:selected .shortcut,
+.pay-button:selected .shortcut {
+    -fx-background-color: -ui-accent-strong;
+    -fx-border-color: -ui-accent-strong;
+    -fx-text-fill: #ffffff;
+}
+
 .save-button {
     -fx-background-color: -ui-accent-strong;
     -fx-border-color: -ui-accent-strong;
@@ -455,6 +522,12 @@
 .save-button:hover {
     -fx-background-color: -ui-accent-deep;
     -fx-border-color: -ui-accent-deep;
+}
+
+.save-button:pressed,
+.kitchen-action:pressed {
+    -fx-background-color: -ui-accent-deep;
+    -fx-translate-y: 1;
 }
 
 .save-button:disabled {
@@ -737,6 +810,49 @@
     -fx-text-fill: -ui-ink;
 }
 
+.board-branch {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -ui-muted;
+}
+
+.board-clock {
+    -fx-font-size: 16px;
+    -fx-text-fill: -ui-muted;
+}
+
+.board-collect {
+    -fx-font-size: 20px;
+    -fx-text-fill: -ui-muted;
+}
+
+/* Scale the board to the screen it sits on. */
+.board-compact .board-title {
+    -fx-font-size: 26px;
+}
+
+.board-compact .board-token {
+    -fx-font-size: 64px;
+    -fx-padding: 16 24 16 24;
+}
+
+.board-compact .board-collect {
+    -fx-font-size: 17px;
+}
+
+.board-large .board-title {
+    -fx-font-size: 44px;
+}
+
+.board-large .board-token {
+    -fx-font-size: 120px;
+    -fx-padding: 32 40 32 40;
+}
+
+.board-large .board-collect {
+    -fx-font-size: 28px;
+}
+
 .board-tokens {
     -fx-hgap: 16;
     -fx-vgap: 16;
@@ -774,6 +890,11 @@
 
 .settings-section {
     -fx-spacing: 8;
+}
+
+.shortcut-list {
+    -fx-font-family: "IBM Plex Mono";
+    -fx-line-spacing: 3;
 }
 
 .field-label {

@@ -20,4 +20,10 @@ public interface SettingsService {
 
     /** Stores the interface language. */
     void saveLanguage(String languageCode);
+
+    /** Whether the user asked for no animation. */
+    boolean reduceMotion();
+
+    /** Stores the reduced-motion choice; it applies at once, like the language. */
+    void saveReduceMotion(boolean reduced);
 }

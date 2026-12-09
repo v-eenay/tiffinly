@@ -10,6 +10,7 @@ import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.icons.Icon;
 import com.progyan.tiffinly.ui.icons.Lucide;
+import com.progyan.tiffinly.ui.motion.Motion;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -76,6 +77,7 @@ public final class SettingsView extends BorderPane {
     private final ChoiceBox<PaymentMode> defaultPayment = new ChoiceBox<>();
     private final CheckBox printAuto = new CheckBox();
     private final CheckBox announceAuto = new CheckBox();
+    private final CheckBox reduceMotion = new CheckBox();
     private final Spinner<Integer> displayTokens = new Spinner<>(1, 30, 12);
     private final TextField backupDir = new TextField();
     private final Spinner<Integer> backupKeep = new Spinner<>(1, 365, 30);
@@ -91,6 +93,7 @@ public final class SettingsView extends BorderPane {
     private VBox paymentsPane;
     private VBox displayPane;
     private VBox backupPane;
+    private VBox shortcutsPane;
     private VBox demoPane;
     private HBox actionBar;
     private boolean twoColumn;
@@ -102,6 +105,7 @@ public final class SettingsView extends BorderPane {
         this.openBoard = openBoard;
 
         businessName.setId("business-name");
+        reduceMotion.setId("reduce-motion");
         cutoff.setId("day-cutoff");
         receiptFooter.setId("receipt-footer");
         displayTokens.setId("display-tokens");
@@ -131,6 +135,12 @@ public final class SettingsView extends BorderPane {
             syncLanguage();
             refreshChoiceTexts();
         });
+
+        // Reduced motion applies at once, then stores in the background, like language.
+        reduceMotion.selectedProperty().addListener((observable, previous, chosen) -> {
+            Motion.setReduced(chosen);
+            worker.submit(() -> settings.saveReduceMotion(chosen));
+        });
     }
 
     private void apply(SettingsSnapshot snapshot) {
@@ -143,6 +153,8 @@ public final class SettingsView extends BorderPane {
         defaultPayment.setValue(snapshot.defaultPaymentMode());
         printAuto.setSelected(snapshot.printAuto());
         announceAuto.setSelected(snapshot.announceAuto());
+        reduceMotion.setSelected(settings.reduceMotion());
+        Motion.setReduced(settings.reduceMotion());
         displayTokens.getValueFactory().setValue(snapshot.displayMaxTokens());
         backupDir.setText(snapshot.backupDir());
         backupKeep.getValueFactory().setValue(snapshot.backupKeep());
@@ -163,6 +175,7 @@ public final class SettingsView extends BorderPane {
         paymentsPane = paymentsSection();
         displayPane = displaySection();
         backupPane = backupSection();
+        shortcutsPane = shortcutsSection();
         demoPane = demoSection();
     }
 
@@ -183,7 +196,7 @@ public final class SettingsView extends BorderPane {
         twoColumn = next;
         double contentWidth = twoColumn ? 1360 : 660;
         for (VBox section : List.of(languagePane, businessPane, paymentsPane,
-                displayPane, backupPane, demoPane)) {
+                displayPane, backupPane, shortcutsPane, demoPane)) {
             section.setMaxWidth(twoColumn ? Double.MAX_VALUE : contentWidth);
         }
 
@@ -202,11 +215,12 @@ public final class SettingsView extends BorderPane {
             grid.add(displayPane, 1, 1);
             grid.add(paymentsPane, 0, 2);
             grid.add(backupPane, 1, 2);
-            grid.add(demoPane, 0, 3, 2, 1);
+            grid.add(shortcutsPane, 0, 3);
+            grid.add(demoPane, 1, 3);
             formContent.getChildren().add(grid);
         } else {
             formContent.getChildren().addAll(languagePane, businessPane, paymentsPane,
-                    displayPane, backupPane, demoPane);
+                    displayPane, backupPane, shortcutsPane, demoPane);
         }
         formContent.setMaxWidth(contentWidth);
         if (actionBar != null) {
@@ -267,7 +281,15 @@ public final class SettingsView extends BorderPane {
 
         HBox row = new HBox(10, field("settings.displayMaxTokens", displayTokens), board);
         row.setAlignment(Pos.BOTTOM_LEFT);
-        return section("settings.display", row, hint("settings.displayNote"));
+        reduceMotion.textProperty().bind(strings.bind("settings.reduceMotion"));
+        return section("settings.display", row, reduceMotion,
+                hint("settings.reduceMotionNote"), hint("settings.displayNote"));
+    }
+
+    private VBox shortcutsSection() {
+        Label list = hint("settings.shortcutsList");
+        list.getStyleClass().add("shortcut-list");
+        return section("settings.shortcuts", list);
     }
 
     private VBox backupSection() {
