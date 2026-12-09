@@ -249,10 +249,13 @@ lines and quantity steppers have accessible names in English and Nepali. Orders 
 Reports no longer sort by column, so no text-sorted money or token column is
 reachable. Orders shows the hardware reason inline instead of only in a tooltip. A
 new `AccessibilityTest` gates the field names, chip names, target sizes, the
-disabled sort and the inline reason; the full suite is 75 tests. The screens were
-rechecked at 1024×700 and 1280×720 in both languages after the target change; no
-control clipped or crowded. Still open: the visual baseline suite, a screen-reader
-run, the five-user first-glance test, and the fresh re-audit.
+disabled sort and the inline reason. The gate also checks every `ChoiceBox` field
+and every `.filter-button` (Orders status, Reports range, Settings language) for a
+name and a 40px target on every screen, not only POS; the two Settings choice
+fields now carry accessible names. The full suite is 76 tests. The screens were
+rechecked at 1024×700, 1024×672 and 1280×720 in both languages after the target
+change; no control clipped or crowded. Still open: the visual baseline suite, a
+screen-reader run, the five-user first-glance test, and the fresh re-audit.
 
 ## Dependencies and risks
 

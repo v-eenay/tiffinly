@@ -38,6 +38,7 @@ import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
@@ -45,6 +46,7 @@ import javafx.scene.control.Spinner;
 import javafx.scene.control.TableColumnBase;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextInputControl;
+import javafx.scene.control.ToggleButton;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -120,6 +122,48 @@ class AccessibilityTest {
             return found;
         });
         assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    @Test
+    void choiceBoxesAndFilterButtonsAreNamedAndFortyPixels() throws Exception {
+        Holder holder = shell();
+        List<String> problems = new java.util.ArrayList<>();
+        int[] counts = new int[2];
+        onFx(() -> {
+            for (ViewId id : ViewId.values()) {
+                holder.shell().select(id);
+                holder.scene().getRoot().applyCss();
+                holder.scene().getRoot().layout();
+                for (Node node : holder.scene().getRoot().lookupAll("*")) {
+                    if (node instanceof ChoiceBox<?> box) {
+                        counts[0]++;
+                        String name = box.getAccessibleText();
+                        if (name == null || name.isBlank()) {
+                            problems.add(id + ": ChoiceBox has no accessible text");
+                        }
+                    }
+                }
+                for (Node node : holder.scene().getRoot().lookupAll(".filter-button")) {
+                    ToggleButton button = (ToggleButton) node;
+                    counts[1]++;
+                    if (button.getText() == null || button.getText().isBlank()) {
+                        problems.add(id + ": filter button has no text");
+                    }
+                    if (button.getMinHeight() < 40) {
+                        problems.add(id + ": filter button '" + button.getText()
+                                + "' is shorter than 40px");
+                    }
+                    if (button.getHeight() > 0 && button.getHeight() < 40) {
+                        problems.add(id + ": filter button '" + button.getText()
+                                + "' draws at " + button.getHeight() + "px");
+                    }
+                }
+            }
+        });
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+        assertTrue(counts[0] >= 2, "Settings should show two ChoiceBox fields, saw " + counts[0]);
+        assertTrue(counts[1] >= 10,
+                "Orders, Reports and Settings should show filter buttons, saw " + counts[1]);
     }
 
     @Test

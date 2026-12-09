@@ -118,6 +118,8 @@ public final class SettingsView extends BorderPane {
         receiptFooter.setMaxWidth(380);
         receiptMode.setMaxWidth(260);
         defaultPayment.setMaxWidth(260);
+        receiptMode.accessibleTextProperty().bind(strings.bind("settings.receiptMode"));
+        defaultPayment.accessibleTextProperty().bind(strings.bind("settings.defaultPayment"));
         backupDir.setMaxWidth(460);
         backupKeep.setMaxWidth(120);
 
