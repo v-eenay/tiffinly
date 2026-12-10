@@ -239,6 +239,7 @@ class VisualBaselineTest {
         demo.save("s2", DemoPayment.CASH);
         return new Shell(strings, menuService(), cashService(),
                 orderService(), mock(PaymentService.class),
+                com.progyan.tiffinly.reports.ReportFixtures.service(),
                 mock(PrintService.class), mock(AnnouncementService.class),
                 new ReadyBoardState(), demo, settingsService());
     }

@@ -990,6 +990,16 @@
     -fx-text-fill: -ui-ink;
 }
 
+.report-count {
+    -fx-background-color: -ui-surface;
+    -fx-border-color: -ui-border;
+    -fx-background-radius: 999;
+    -fx-border-radius: 999;
+    -fx-padding: 3 10 3 10;
+    -fx-font-size: 12px;
+    -fx-text-fill: -ui-muted;
+}
+
 .reports-status {
     -fx-padding: 8 0 0 0;
 }

@@ -179,6 +179,17 @@ order and shows the banner; search finds by token and order number after a resta
 - Exit test: the fixture in `reports.md` gives the stated numbers, including a refund
   in a later session; no join multiplication with multiple items and payments; CSV
   escapes commas, quotes and newlines; the report is correct after a restart.
+- **Part done 2026-12-10.** The date policy is decided: the range means business
+  dates, and money rows group by the recording session's business date while orders
+  and items use the order's date. `ReportService` builds one snapshot from separate
+  aggregate queries, each branch-scoped and bound. The screen shows gross, refunds,
+  net and order tiles, orders by status, payments and refunds by method, item sales,
+  and the cancelled and refund lists, with loading, empty and error lines. One CSV
+  holds every section. `ReportServiceTest` runs the worked fixture with the refund in
+  a later session, the join-multiplication probe, status counts, branch scoping and a
+  second read; `ReportCsvTest` covers the quoting and formula guard. Unverified: none
+  of the rows on a real database were read on screen; the figures come from a seeded
+  test database.
 
 ### P8. Settings: make every control work
 

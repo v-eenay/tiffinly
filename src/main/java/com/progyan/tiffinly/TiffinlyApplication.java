@@ -7,6 +7,7 @@ import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.payments.PaymentService;
+import com.progyan.tiffinly.reports.ReportService;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.component.BrandMark;
 import com.progyan.tiffinly.ui.board.ReadyBoardState;
@@ -76,6 +77,7 @@ public class TiffinlyApplication extends Application {
                 context.getBean(CashService.class),
                 context.getBean(OrderService.class),
                 context.getBean(PaymentService.class),
+                context.getBean(ReportService.class),
                 printService,
                 announcementService,
                 context.getBean(ReadyBoardState.class),

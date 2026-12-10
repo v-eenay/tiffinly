@@ -145,6 +145,7 @@ class ShellNavigationTest {
     private static Shell shellWithScene(Strings strings, MenuService menu) {
         Shell shell = new Shell(strings, menu, mock(CashService.class),
                 mock(OrderService.class), mock(PaymentService.class),
+                com.progyan.tiffinly.reports.ReportFixtures.service(),
                 mock(PrintService.class), mock(AnnouncementService.class),
                 new ReadyBoardState(), demoStore(), settingsService());
         Scene scene = new Scene(shell.node(), 1024, 700);

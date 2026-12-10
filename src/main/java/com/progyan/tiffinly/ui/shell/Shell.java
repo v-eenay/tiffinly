@@ -1,11 +1,13 @@
 package com.progyan.tiffinly.ui.shell;
 
 import com.progyan.tiffinly.cash.CashService;
+import com.progyan.tiffinly.common.BusinessDay;
 import com.progyan.tiffinly.hardware.audio.AnnouncementService;
 import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.payments.PaymentService;
+import com.progyan.tiffinly.reports.ReportService;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.PaymentChoice;
 import com.progyan.tiffinly.ui.board.BoardWindow;
@@ -40,6 +42,9 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
@@ -62,6 +67,7 @@ public final class Shell {
     private final CashService cashService;
     private final OrderService orderService;
     private final PaymentService paymentService;
+    private final ReportService reportService;
     private final PrintService printService;
     private final AnnouncementService announcementService;
     private final ReadyBoardState readyBoard;
@@ -78,13 +84,15 @@ public final class Shell {
 
     public Shell(Strings strings, MenuService menuService, CashService cashService,
                  OrderService orderService, PaymentService paymentService,
-                 PrintService printService, AnnouncementService announcementService,
+                 ReportService reportService, PrintService printService,
+                 AnnouncementService announcementService,
                  ReadyBoardState readyBoard, DemoStore demoStore, SettingsService settingsService) {
         this.strings = strings;
         this.menuService = menuService;
         this.cashService = cashService;
         this.orderService = orderService;
         this.paymentService = paymentService;
+        this.reportService = reportService;
         this.printService = printService;
         this.announcementService = announcementService;
         this.readyBoard = readyBoard;
@@ -227,10 +235,17 @@ public final class Shell {
             case KITCHEN -> new KitchenView(strings, orderService);
             case MENU -> new MenuView(strings, menuService);
             case CASH -> new CashView(strings, cashService);
-            case REPORTS -> new ReportsView(strings, demoStore);
+            case REPORTS -> new ReportsView(strings, reportService, this::businessToday);
             case SETTINGS -> new SettingsView(strings, settingsService, printService,
                     demoStore, this::showBoard);
         };
+    }
+
+    /** The business date of now, from the configured cutoff; reports start here. */
+    private LocalDate businessToday() {
+        LocalTime cutoff = settingsService.current().businessDayCutoff();
+        return BusinessDay.dateFor(LocalDateTime.now(),
+                cutoff == null ? LocalTime.MIDNIGHT : cutoff);
     }
 
     /** The customer ready board is its own stage, owned by the shell. */

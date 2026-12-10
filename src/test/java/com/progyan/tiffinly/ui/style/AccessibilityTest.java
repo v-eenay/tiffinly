@@ -278,6 +278,7 @@ class AccessibilityTest {
             demo.adjust(MOMO, 1);
             shell[0] = new Shell(new Strings(Locale.ENGLISH), menuService(), cashService(),
                     mock(OrderService.class), mock(PaymentService.class),
+                    com.progyan.tiffinly.reports.ReportFixtures.service(),
                     mock(PrintService.class), mock(AnnouncementService.class),
                     new ReadyBoardState(), demo, settingsService());
             scene[0] = new Scene(shell[0].node(), 1024, 700);

@@ -1,10 +1,11 @@
 package com.progyan.tiffinly.ui.screen;
 
+import com.progyan.tiffinly.orders.PaymentStatus;
+import com.progyan.tiffinly.payments.PaymentMethod;
+import com.progyan.tiffinly.reports.ReportCsv;
+import com.progyan.tiffinly.reports.ReportService;
+import com.progyan.tiffinly.reports.SalesReport;
 import com.progyan.tiffinly.ui.component.EmptyState;
-import com.progyan.tiffinly.ui.demo.DemoOrder;
-import com.progyan.tiffinly.ui.demo.DemoPayment;
-import com.progyan.tiffinly.ui.demo.DemoStatus;
-import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.icons.Icon;
 import java.io.IOException;
@@ -12,13 +13,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
+import java.util.function.Supplier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.stream.Collectors;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
@@ -41,13 +40,13 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
 /**
- * Reports on the demo orders: a date range, KPI tiles, a payment-method table
- * and a CSV export.
+ * Read-only sales reports from {@link ReportService}: a business-date range, money
+ * KPI tiles, orders by status, the payment ledger by method, item sales, and the
+ * cancelled and refunded lists. One CSV holds every section.
  *
- * <p>Figures are demo figures and follow the demonstration's simple rules: orders
- * are counted by their business date, cancelled orders are excluded, and amounts
- * are order totals rather than a payment ledger. The real accounting queries and
- * date-range policy belong to the reports step, which stays open in the wiki.
+ * <p>Each range is read on a worker thread; a newer request discards an older answer.
+ * The screen shows a loading line, a short error line or the chosen empty state instead
+ * of stale figures.
  */
 public final class ReportsView extends BorderPane {
 
@@ -58,14 +57,9 @@ public final class ReportsView extends BorderPane {
         CUSTOM
     }
 
-    private record PaymentRow(DemoPayment payment, int orders, long totalPaisa) {
-    }
-
-    private record ItemRow(String name, long quantity, long totalPaisa) {
-    }
-
     private final Strings strings;
-    private final DemoStore demo;
+    private final ReportService reports;
+    private final Supplier<LocalDate> today;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "reports-screen");
@@ -76,31 +70,40 @@ public final class ReportsView extends BorderPane {
     private final ToggleGroup rangeGroup = new ToggleGroup();
     private final DatePicker fromPicker = new DatePicker();
     private final DatePicker toPicker = new DatePicker();
-    private final TableView<PaymentRow> paymentTable = new TableView<>();
+    private final Label period = new Label();
+    private final Label grossValue = new Label();
+    private final Label refundsValue = new Label();
+    private final Label netValue = new Label();
     private final Label ordersValue = new Label();
-    private final Label itemsValue = new Label();
-    private final Label salesValue = new Label();
-    private final Label unpaidValue = new Label();
+    private final Label itemsTotal = new Label();
+    private final Button exportButton = new Button();
+    private final HBox statusStrip = new HBox(8);
+    private final TableView<SalesReport.MethodTotal> paymentTable = new TableView<>();
+    private final TableView<SalesReport.ItemTotal> itemsTable = new TableView<>();
+    private final TableView<SalesReport.CancelledOrder> cancelledTable = new TableView<>();
+    private final TableView<SalesReport.RefundLine> refundsTable = new TableView<>();
+    private final VBox paymentSection = new VBox(8);
+    private final VBox itemsSection = new VBox(8);
+    private final VBox cancelledSection = new VBox(8);
+    private final VBox refundsSection = new VBox(8);
     private final EmptyState emptyState;
     private final Label status = new Label();
-    private final VBox paymentSection = new VBox(8);
-    private final VBox topItemsSection = new VBox(8);
-    private final VBox topItems = new VBox(4);
-    private final VBox lowerArea = new VBox(16);
 
-    private boolean wideLower;
     private Range range = Range.TODAY;
     private LocalDate fromDate;
     private LocalDate toDate;
     private boolean updatingDates;
+    private long request;
+    private SalesReport current;
 
-    public ReportsView(Strings strings, DemoStore demo) {
+    public ReportsView(Strings strings, ReportService reports, Supplier<LocalDate> today) {
         this.strings = strings;
-        this.demo = demo;
+        this.reports = reports;
+        this.today = today;
 
-        LocalDate today = demo.today();
-        fromDate = today;
-        toDate = today;
+        LocalDate date = today.get();
+        fromDate = date;
+        toDate = date;
         emptyState = new EmptyState(strings, Icon.CHART_COLUMN,
                 "reports.emptyTitle", "reports.empty");
 
@@ -108,33 +111,36 @@ public final class ReportsView extends BorderPane {
         setTop(header());
         setCenter(body());
         setBottom(statusBar());
-        setDates(today, today);
-        layoutLower(0);
-        widthProperty().addListener(
-                (observable, previous, current) -> layoutLower(current.doubleValue()));
+        setDates(date, date);
+        renderPeriod();
 
-        demo.addListener(this::render);
-        strings.localeProperty().addListener((observable, previous, current) -> {
+        strings.localeProperty().addListener((observable, previous, next) -> {
+            renderPeriod();
             paymentTable.refresh();
-            render();
+            itemsTable.refresh();
+            cancelledTable.refresh();
+            refundsTable.refresh();
+            if (current != null) {
+                render(current);
+            }
         });
-        render();
+        refresh();
     }
 
     private Node header() {
         Label title = bound("nav.reports", "view-title");
-        Label chip = bound("ui.demo", "chip");
-        chip.accessibleTextProperty().bind(chip.textProperty());
+        period.getStyleClass().add("hint");
+        period.setMinWidth(Region.USE_PREF_SIZE);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Button export = new Button();
-        export.textProperty().bind(strings.bind("reports.export"));
-        export.getStyleClass().add("button");
-        export.setOnAction(event -> exportCsv());
+        exportButton.textProperty().bind(strings.bind("reports.export"));
+        exportButton.getStyleClass().add("button");
+        exportButton.setDisable(true);
+        exportButton.setOnAction(event -> exportCsv());
 
-        HBox header = new HBox(8, title, chip, spacer, export);
+        HBox header = new HBox(8, title, period, spacer, exportButton);
         header.getStyleClass().add("view-header");
         header.setAlignment(Pos.CENTER_LEFT);
         return header;
@@ -142,9 +148,12 @@ public final class ReportsView extends BorderPane {
 
     private Node body() {
         buildPaymentSection();
-        buildTopItems();
+        buildItemsSection();
+        buildCancelledSection();
+        buildRefundsSection();
 
-        VBox content = new VBox(16, rangeBar(), kpiRow(), emptyState, lowerArea);
+        VBox content = new VBox(16, rangeBar(), kpiRow(), statusStrip, emptyState,
+                paymentSection, itemsSection, cancelledSection, refundsSection);
         content.setMaxWidth(1400);
         content.setAlignment(Pos.TOP_LEFT);
 
@@ -152,26 +161,6 @@ public final class ReportsView extends BorderPane {
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         return scroll;
-    }
-
-    /** Payment rows beside the top items on a wide screen, stacked on a narrow one. */
-    private void layoutLower(double width) {
-        boolean next = width >= 820;
-        if (next == wideLower && !lowerArea.getChildren().isEmpty()) {
-            return;
-        }
-        wideLower = next;
-        lowerArea.getChildren().clear();
-        if (next) {
-            HBox.setHgrow(paymentSection, Priority.ALWAYS);
-            topItemsSection.setPrefWidth(360);
-            topItemsSection.setMinWidth(300);
-            HBox row = new HBox(16, paymentSection, topItemsSection);
-            row.setAlignment(Pos.TOP_LEFT);
-            lowerArea.getChildren().add(row);
-        } else {
-            lowerArea.getChildren().addAll(paymentSection, topItemsSection);
-        }
     }
 
     private Node rangeBar() {
@@ -197,8 +186,10 @@ public final class ReportsView extends BorderPane {
         toPicker.setMaxWidth(140);
         useIsoDates(fromPicker);
         useIsoDates(toPicker);
-        fromPicker.valueProperty().addListener((observable, previous, current) -> customDate(current, true));
-        toPicker.valueProperty().addListener((observable, previous, current) -> customDate(current, false));
+        fromPicker.valueProperty().addListener(
+                (observable, previous, next) -> customDate(next, true));
+        toPicker.valueProperty().addListener(
+                (observable, previous, next) -> customDate(next, false));
 
         Label fromLabel = bound("reports.from", "field-label");
         Label toLabel = bound("reports.to", "field-label");
@@ -253,16 +244,14 @@ public final class ReportsView extends BorderPane {
     }
 
     private Node kpiRow() {
-        ordersValue.getStyleClass().addAll("kpi-value", "mono");
-        itemsValue.getStyleClass().addAll("kpi-value", "mono");
-        salesValue.getStyleClass().addAll("kpi-value", "mono");
-        unpaidValue.getStyleClass().addAll("kpi-value", "mono");
-
+        for (Label value : List.of(grossValue, refundsValue, netValue, ordersValue)) {
+            value.getStyleClass().addAll("kpi-value", "mono");
+        }
         HBox row = new HBox(16,
-                kpiTile("reports.kpi.orders", ordersValue),
-                kpiTile("reports.kpi.items", itemsValue),
-                kpiTile("reports.kpi.sales", salesValue),
-                kpiTile("reports.kpi.unpaid", unpaidValue));
+                kpiTile("reports.kpi.gross", grossValue),
+                kpiTile("reports.kpi.refunds", refundsValue),
+                kpiTile("reports.kpi.net", netValue),
+                kpiTile("reports.kpi.orders", ordersValue));
         row.getStyleClass().add("reports-kpis");
         return row;
     }
@@ -277,56 +266,105 @@ public final class ReportsView extends BorderPane {
 
     private void buildPaymentSection() {
         paymentTable.getStyleClass().add("payment-table");
-        paymentTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
         paymentTable.getColumns().setAll(List.of(
-                methodColumn(),
-                countColumn(),
-                amountColumn()));
-        paymentTable.setPlaceholder(new Label());
-        paymentTable.setFixedCellSize(40);
-        paymentTable.setMinHeight(Region.USE_PREF_SIZE);
-        paymentTable.setMaxHeight(Region.USE_PREF_SIZE);
-        paymentTable.setMaxWidth(Double.MAX_VALUE);
-
+                textColumn("reports.method", 200,
+                        row -> strings.text(methodKey(row.method())), true),
+                textColumn("reports.payments", 110,
+                        row -> Integer.toString(row.payments()), false),
+                moneyColumn("reports.gross", row -> row.grossPaisa()),
+                moneyColumn("reports.refunds", row -> row.refundsPaisa()),
+                moneyColumn("reports.net", row -> row.netPaisa())));
+        configure(paymentTable);
         paymentSection.getChildren().setAll(
-                bound("reports.payments", "section-title"), paymentTable);
+                bound("reports.paymentsTitle", "section-title"), paymentTable);
     }
 
-    private void buildTopItems() {
-        topItemsSection.getChildren().setAll(
-                bound("reports.topItems", "section-title"), topItems);
-        topItemsSection.getStyleClass().add("surface");
-        topItemsSection.setMaxWidth(Double.MAX_VALUE);
+    private void buildItemsSection() {
+        itemsTable.getStyleClass().add("items-table");
+        itemsTable.getColumns().setAll(List.of(
+                textColumn("reports.item", 320, SalesReport.ItemTotal::name, true),
+                textColumn("reports.quantity", 120,
+                        row -> Long.toString(row.quantity()), false),
+                moneyColumn("reports.total", SalesReport.ItemTotal::totalPaisa)));
+        configure(itemsTable);
+        itemsTotal.getStyleClass().addAll("hint", "mono");
+        itemsTotal.setMinWidth(Region.USE_PREF_SIZE);
+        HBox heading = new HBox(8, bound("reports.items", "section-title"), itemsTotal);
+        heading.setAlignment(Pos.CENTER_LEFT);
+        itemsSection.getChildren().setAll(heading, itemsTable);
     }
 
-    private TableColumn<PaymentRow, String> methodColumn() {
-        TableColumn<PaymentRow, String> column = new TableColumn<>();
-        column.textProperty().bind(strings.bind("reports.method"));
-        column.setPrefWidth(220);
+    private void buildCancelledSection() {
+        cancelledTable.getStyleClass().add("cancelled-table");
+        cancelledTable.getColumns().setAll(List.of(
+                textColumn("reports.token", 100,
+                        row -> Integer.toString(row.tokenNo()), false),
+                textColumn("reports.orderNo", 200,
+                        SalesReport.CancelledOrder::orderNo, true),
+                moneyColumn("reports.total", SalesReport.CancelledOrder::totalPaisa),
+                textColumn("reports.paymentStatus", 130,
+                        row -> strings.text(paymentKey(row.paymentStatus())), false),
+                textColumn("reports.reason", 300,
+                        row -> row.reason() == null ? "" : row.reason(), true)));
+        configure(cancelledTable);
+        cancelledSection.getChildren().setAll(
+                bound("reports.cancelled", "section-title"), cancelledTable);
+    }
+
+    private void buildRefundsSection() {
+        refundsTable.getStyleClass().add("refunds-table");
+        refundsTable.getColumns().setAll(List.of(
+                textColumn("reports.orderNo", 200,
+                        SalesReport.RefundLine::orderNo, true),
+                textColumn("reports.method", 140,
+                        row -> strings.text(methodKey(row.method())), false),
+                moneyColumn("reports.amount", SalesReport.RefundLine::amountPaisa),
+                textColumn("reports.reason", 320,
+                        row -> row.reason() == null ? "" : row.reason(), true)));
+        configure(refundsTable);
+        refundsSection.getChildren().setAll(
+                bound("reports.refundsTitle", "section-title"), refundsTable);
+    }
+
+    private void configure(TableView<?> table) {
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        table.setPlaceholder(new Label());
+        table.setFixedCellSize(40);
+        table.setMinHeight(Region.USE_PREF_SIZE);
+        table.setMaxHeight(Region.USE_PREF_SIZE);
+        table.setMaxWidth(Double.MAX_VALUE);
+    }
+
+    private <T> TableColumn<T, String> textColumn(
+            String key, double width, java.util.function.Function<T, String> value,
+            boolean wrap) {
+        TableColumn<T, String> column = new TableColumn<>();
+        column.textProperty().bind(strings.bind(key));
+        column.setPrefWidth(width);
         column.setSortable(false);
-        column.setCellValueFactory(data -> new ReadOnlyStringWrapper(
-                strings.text(data.getValue().payment().labelKey())));
+        column.setCellValueFactory(data -> new ReadOnlyStringWrapper(value.apply(data.getValue())));
+        if (wrap) {
+            column.setCellFactory(ignored -> new javafx.scene.control.TableCell<>() {
+                @Override
+                protected void updateItem(String item, boolean empty) {
+                    super.updateItem(item, empty);
+                    setText(empty ? null : item);
+                    setWrapText(true);
+                }
+            });
+        }
         return column;
     }
 
-    private TableColumn<PaymentRow, String> countColumn() {
-        TableColumn<PaymentRow, String> column = new TableColumn<>();
-        column.textProperty().bind(strings.bind("reports.ordersCount"));
-        column.setPrefWidth(140);
-        column.setSortable(false);
-        column.setCellValueFactory(data -> new ReadOnlyStringWrapper(
-                Integer.toString(data.getValue().orders())));
-        return column;
-    }
-
-    private TableColumn<PaymentRow, String> amountColumn() {
-        TableColumn<PaymentRow, String> column = new TableColumn<>();
-        column.textProperty().bind(strings.bind("reports.amount"));
-        column.setPrefWidth(200);
+    private <T> TableColumn<T, String> moneyColumn(
+            String key, java.util.function.ToLongFunction<T> value) {
+        TableColumn<T, String> column = new TableColumn<>();
+        column.textProperty().bind(strings.bind(key));
+        column.setPrefWidth(160);
         column.setSortable(false);
         column.setStyle("-fx-font-family: 'IBM Plex Mono'; -fx-alignment: center-right;");
         column.setCellValueFactory(data -> new ReadOnlyStringWrapper(
-                strings.money(data.getValue().totalPaisa())));
+                strings.money(value.applyAsLong(data.getValue()))));
         return column;
     }
 
@@ -363,174 +401,192 @@ public final class ReportsView extends BorderPane {
             range = Range.CUSTOM;
             rangeGroup.selectToggle(rangeGroup.getToggles().get(3));
         }
-        render();
+        renderPeriod();
+        refresh();
     }
 
     private void selectRange(Range next) {
         range = next;
-        LocalDate today = demo.today();
+        LocalDate date = today.get();
         switch (next) {
-            case TODAY -> setDates(today, today);
-            case WEEK -> setDates(today.minusDays(6), today);
-            case MONTH -> setDates(today.withDayOfMonth(1), today);
+            case TODAY -> setDates(date, date);
+            case WEEK -> setDates(date.minusDays(6), date);
+            case MONTH -> setDates(date.withDayOfMonth(1), date);
             case CUSTOM -> {
                 // The pickers already hold the custom range.
             }
         }
-        render();
+        renderPeriod();
+        refresh();
     }
 
-    // --- rendering ------------------------------------------------------------
-
-    private void render() {
-        List<DemoOrder> rows = ordersInRange();
-        long items = rows.stream()
-                .flatMap(order -> order.lines().stream())
-                .mapToLong(line -> line.quantity())
-                .sum();
-        long sales = rows.stream().mapToLong(DemoOrder::totalPaisa).sum();
-        long unpaid = rows.stream().filter(order -> order.payment() == DemoPayment.UNPAID).count();
-
-        ordersValue.setText(Integer.toString(rows.size()));
-        itemsValue.setText(Long.toString(items));
-        salesValue.setText(strings.money(sales));
-        unpaidValue.setText(Long.toString(unpaid));
-
-        List<PaymentRow> paymentRows = paymentRows(rows);
-        paymentTable.setItems(FXCollections.observableArrayList(paymentRows));
-        paymentTable.setPrefHeight(36 + paymentRows.size() * 40 + 2);
-
-        boolean hasOrders = !rows.isEmpty();
-        emptyState.setVisible(!hasOrders);
-        emptyState.setManaged(!hasOrders);
-        paymentSection.setVisible(hasOrders);
-        paymentSection.setManaged(hasOrders);
-        topItemsSection.setVisible(hasOrders);
-        topItemsSection.setManaged(hasOrders);
-        showTopItems(rows);
+    private LocalDate start() {
+        return fromDate.isAfter(toDate) ? toDate : fromDate;
     }
 
-    private void showTopItems(List<DemoOrder> orders) {
-        Map<String, long[]> totals = new LinkedHashMap<>();
-        for (DemoOrder order : orders) {
-            for (var line : order.lines()) {
-                long[] values = totals.computeIfAbsent(line.name(), key -> new long[2]);
-                values[0] += line.quantity();
-                values[1] += line.lineTotalPaisa();
+    private LocalDate end() {
+        return fromDate.isAfter(toDate) ? fromDate : toDate;
+    }
+
+    private void renderPeriod() {
+        period.setText(String.format(strings.text("reports.period"), start(), end()));
+    }
+
+    // --- loading --------------------------------------------------------------
+
+    /** No stale figure stays on screen while a new range is read. */
+    private void refresh() {
+        long id = ++request;
+        clearView();
+        status.getStyleClass().setAll("hint");
+        status.setText(strings.text("reports.loading"));
+        LocalDate from = start();
+        LocalDate to = end();
+        worker.submit(() -> {
+            try {
+                SalesReport loaded = reports.report(from, to);
+                Platform.runLater(() -> {
+                    if (id == request) {
+                        render(loaded);
+                    }
+                });
+            } catch (RuntimeException failure) {
+                Platform.runLater(() -> {
+                    if (id == request) {
+                        showError();
+                    }
+                });
             }
-        }
-        List<ItemRow> top = totals.entrySet().stream()
-                .map(entry -> new ItemRow(entry.getKey(), entry.getValue()[0], entry.getValue()[1]))
-                .sorted(Comparator.comparingLong(ItemRow::totalPaisa).reversed()
-                        .thenComparing(ItemRow::name))
-                .limit(5)
-                .toList();
-
-        List<Node> lines = new ArrayList<>();
-        for (ItemRow item : top) {
-            Label name = new Label(item.name());
-            name.setWrapText(true);
-            name.setMaxWidth(190);
-
-            Label quantity = new Label("\u00D7 " + item.quantity());
-            quantity.getStyleClass().addAll("hint", "mono");
-
-            Label amount = new Label(strings.money(item.totalPaisa()));
-            amount.getStyleClass().addAll("cash-value", "mono");
-
-            Region spacer = new Region();
-            HBox.setHgrow(spacer, Priority.ALWAYS);
-            HBox row = new HBox(8, name, quantity, spacer, amount);
-            row.setAlignment(Pos.CENTER_LEFT);
-            lines.add(row);
-        }
-        topItems.getChildren().setAll(lines);
+        });
     }
 
-    private List<DemoOrder> ordersInRange() {
-        LocalDate start = fromDate.isAfter(toDate) ? toDate : fromDate;
-        LocalDate end = fromDate.isAfter(toDate) ? fromDate : toDate;
-        return demo.orders().stream()
-                .filter(order -> order.status() != DemoStatus.CANCELLED)
-                .filter(order -> !order.businessDate().isBefore(start)
-                        && !order.businessDate().isAfter(end))
-                .sorted(Comparator.comparing(DemoOrder::businessDate).thenComparingInt(DemoOrder::token))
-                .toList();
+    private void clearView() {
+        for (Label value : List.of(grossValue, refundsValue, netValue, ordersValue)) {
+            value.setText("");
+        }
+        statusStrip.getChildren().clear();
+        itemsTotal.setText("");
+        for (TableView<?> table : List.of(paymentTable, itemsTable, cancelledTable,
+                refundsTable)) {
+            table.getItems().clear();
+        }
+        for (Node section : List.of(paymentSection, itemsSection, cancelledSection,
+                refundsSection, emptyState)) {
+            show(section, false);
+        }
+        exportButton.setDisable(true);
     }
 
-    private static List<PaymentRow> paymentRows(List<DemoOrder> orders) {
-        List<PaymentRow> rows = new ArrayList<>();
-        for (DemoPayment payment : DemoPayment.values()) {
-            List<DemoOrder> matching = orders.stream()
-                    .filter(order -> order.payment() == payment)
-                    .toList();
-            rows.add(new PaymentRow(payment, matching.size(),
-                    matching.stream().mapToLong(DemoOrder::totalPaisa).sum()));
+    private void render(SalesReport report) {
+        current = report;
+        status.getStyleClass().setAll("hint");
+        status.setText("");
+        exportButton.setDisable(false);
+
+        grossValue.setText(strings.money(report.grossPaisa()));
+        refundsValue.setText(strings.money(report.refundsPaisa()));
+        netValue.setText(strings.money(report.netPaisa()));
+        ordersValue.setText(Integer.toString(report.orderCount()));
+
+        List<Node> chips = new ArrayList<>();
+        for (SalesReport.StatusCount count : report.statusCounts()) {
+            Label chip = new Label(strings.text(statusKey(count.status()))
+                    + "  " + count.orders());
+            chip.getStyleClass().add("report-count");
+            chips.add(chip);
         }
-        return rows;
+        statusStrip.getChildren().setAll(chips);
+
+        paymentTable.setItems(FXCollections.observableArrayList(report.methods()));
+        paymentTable.setPrefHeight(tableHeight(report.methods().size()));
+
+        itemsTable.setItems(FXCollections.observableArrayList(report.items()));
+        itemsTable.setPrefHeight(tableHeight(report.items().size()));
+        itemsTotal.setText(itemsTotal(report));
+
+        cancelledTable.setItems(FXCollections.observableArrayList(report.cancelledOrders()));
+        cancelledTable.setPrefHeight(tableHeight(report.cancelledOrders().size()));
+
+        refundsTable.setItems(FXCollections.observableArrayList(report.refundLines()));
+        refundsTable.setPrefHeight(tableHeight(report.refundLines().size()));
+
+        boolean hasData = !report.empty();
+        emptyState.setVisible(!hasData);
+        emptyState.setManaged(!hasData);
+        show(paymentSection, hasData);
+        show(itemsSection, hasData && !report.items().isEmpty());
+        show(cancelledSection, !report.cancelledOrders().isEmpty());
+        show(refundsSection, !report.refundLines().isEmpty());
+    }
+
+    /** Header plus rows, and a scroll limit so a long list does not push the rest away. */
+    private static double tableHeight(int rows) {
+        int visible = Math.max(1, Math.min(rows, 8));
+        return 36 + visible * 40 + 2;
+    }
+
+    private static void show(Node section, boolean visible) {
+        section.setVisible(visible);
+        section.setManaged(visible);
+    }
+
+    private void showError() {
+        clearView();
+        status.getStyleClass().setAll("error-text");
+        status.setText(strings.text("reports.loadFailed"));
+    }
+
+    /** "\u00B7 7" after the section title: the units sold in the range. */
+    private String itemsTotal(SalesReport report) {
+        return "\u00B7 " + report.itemCount();
     }
 
     // --- CSV ------------------------------------------------------------------
 
     private void exportCsv() {
+        SalesReport report = current;
+        if (report == null) {
+            return;
+        }
         FileChooser chooser = new FileChooser();
         chooser.setTitle(strings.text("reports.export"));
-        chooser.setInitialFileName("tiffinly-report-%s_%s.csv".formatted(fromDate, toDate));
+        chooser.setInitialFileName(ReportCsv.fileName(report));
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV", "*.csv"));
         var file = chooser.showSaveDialog(getScene() == null ? null : getScene().getWindow());
         if (file == null) {
             return;
         }
-        String csv = csv(ordersInRange());
+        String csv = ReportCsv.write(report);
         worker.submit(() -> {
             try {
                 Files.writeString(file.toPath(), csv, StandardCharsets.UTF_8);
                 Platform.runLater(() -> showStatus("reports.exported", file.getAbsolutePath()));
             } catch (IOException failure) {
-                Platform.runLater(() -> showError("reports.exportFailed"));
+                Platform.runLater(() -> {
+                    status.getStyleClass().setAll("error-text");
+                    status.setText(strings.text("reports.exportFailed"));
+                });
             }
         });
     }
 
-    /** Demo export: one row per non-cancelled order, values kept faithful. */
-    static String csv(List<DemoOrder> orders) {
-        StringBuilder csv = new StringBuilder(
-                "order_no,token,business_date,status,payment,items,total_paisa\n");
-        for (DemoOrder order : orders) {
-            String items = order.lines().stream()
-                    .map(line -> line.quantity() + " x " + line.name())
-                    .collect(Collectors.joining("; "));
-            csv.append(String.join(",",
-                            escape(order.orderNo()),
-                            Integer.toString(order.token()),
-                            order.businessDate().toString(),
-                            order.status().name(),
-                            order.payment().name(),
-                            escape(items),
-                            Long.toString(order.totalPaisa())))
-                    .append('\n');
-        }
-        return csv.toString();
-    }
-
-    private static String escape(String value) {
-        String text = value == null ? "" : value;
-        if (text.contains(",") || text.contains("\"") || text.contains("\n") || text.contains("\r")) {
-            return "\"" + text.replace("\"", "\"\"") + "\"";
-        }
-        return text;
-    }
-
     // --- helpers --------------------------------------------------------------
+
+    private static String methodKey(PaymentMethod method) {
+        return "pay." + method.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static String paymentKey(PaymentStatus status) {
+        return "pay." + status.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static String statusKey(com.progyan.tiffinly.orders.OrderStatus status) {
+        return "status." + status.name().toLowerCase(Locale.ROOT);
+    }
 
     private void showStatus(String key, String path) {
         status.getStyleClass().setAll("hint");
         status.setText(String.format(strings.text(key), path));
-    }
-
-    private void showError(String key) {
-        status.getStyleClass().setAll("error-text");
-        status.setText(strings.text(key));
     }
 
     private Label bound(String key, String styleClass) {

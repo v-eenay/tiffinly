@@ -2,6 +2,10 @@
 
 Source: specification section 10. Reports are read-only query classes in `reports`, always branch-scoped and parameterized by date range. No write-back and no PDF export. The exact date-range and cancellation policies called out in [open decisions](open-decisions.md) must be settled before results are presented as final accounting figures.
 
+## Decided date policy
+
+**Decided 2026-12-10:** a report range means business dates, both ends included. Payments and refunds group by the business date of the cash session that recorded them; order counts and item sales group by the order's `business_date`. No report compares offset timestamps, so a session that stays open across the cutoff keeps its captured date and a refund in a later session counts on the later day. See [open decisions](open-decisions.md).
+
 ## Definitions
 
 | Report | Source and calculation |
