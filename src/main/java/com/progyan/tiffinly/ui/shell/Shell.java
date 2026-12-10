@@ -1,9 +1,11 @@
 package com.progyan.tiffinly.ui.shell;
 
 import com.progyan.tiffinly.cash.CashService;
+import com.progyan.tiffinly.hardware.audio.AnnouncementService;
 import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.orders.OrderService;
+import com.progyan.tiffinly.payments.PaymentService;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.PaymentChoice;
 import com.progyan.tiffinly.ui.board.BoardWindow;
@@ -58,7 +60,9 @@ public final class Shell {
     private final MenuService menuService;
     private final CashService cashService;
     private final OrderService orderService;
+    private final PaymentService paymentService;
     private final PrintService printService;
+    private final AnnouncementService announcementService;
     private final DemoStore demoStore;
     private final SettingsService settingsService;
     private final BoardWindow board;
@@ -71,13 +75,16 @@ public final class Shell {
     private Consumer<String> titleListener;
 
     public Shell(Strings strings, MenuService menuService, CashService cashService,
-                 OrderService orderService, PrintService printService, DemoStore demoStore,
-                 SettingsService settingsService) {
+                 OrderService orderService, PaymentService paymentService,
+                 PrintService printService, AnnouncementService announcementService,
+                 DemoStore demoStore, SettingsService settingsService) {
         this.strings = strings;
         this.menuService = menuService;
         this.cashService = cashService;
         this.orderService = orderService;
+        this.paymentService = paymentService;
         this.printService = printService;
+        this.announcementService = announcementService;
         this.demoStore = demoStore;
         this.settingsService = settingsService;
         this.board = new BoardWindow(strings, demoStore,
@@ -145,7 +152,13 @@ public final class Shell {
     /** Show a screen and mark its rail entry selected. */
     public void select(ViewId id) {
         navButtons.get(id).setSelected(true);
-        content.getChildren().setAll(views.computeIfAbsent(id, this::createView));
+        boolean exists = views.containsKey(id);
+        Node view = views.computeIfAbsent(id, this::createView);
+        content.getChildren().setAll(view);
+        // A kept screen reads its data again, so a POS save shows up on Orders.
+        if (exists && view instanceof OrdersView orders) {
+            orders.refresh();
+        }
         current = id;
         Motion.fadeIn(content);
         notifyTitle();
@@ -167,6 +180,12 @@ public final class Shell {
         scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+F"), () -> {
             if (current == ViewId.ORDERS && views.get(ViewId.ORDERS) instanceof OrdersView orders) {
                 orders.focusSearch();
+            }
+        });
+        // Ctrl+R repeats the announcement for the selected ready order.
+        scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+R"), () -> {
+            if (current == ViewId.ORDERS && views.get(ViewId.ORDERS) instanceof OrdersView orders) {
+                orders.announceFromKeyboard();
             }
         });
         PaymentChoice[] choices = PaymentChoice.values();
@@ -194,7 +213,10 @@ public final class Shell {
         return switch (id) {
             case POS -> new PosView(strings, menuService, cashService, orderService,
                     settingsService.current().defaultPaymentMode());
-            case ORDERS -> new OrdersView(strings, demoStore, printService, this::showBoard);
+            case ORDERS -> new OrdersView(strings, orderService, paymentService, printService,
+                    announcementService,
+                    PaymentChoice.of(settingsService.current().defaultPaymentMode()).method(),
+                    this::showBoard);
             case KITCHEN -> new KitchenView(strings, demoStore);
             case MENU -> new MenuView(strings, menuService);
             case CASH -> new CashView(strings, cashService);

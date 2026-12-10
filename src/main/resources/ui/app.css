@@ -237,7 +237,8 @@
 }
 
 /* A failed print is a warning, not a destructive action: warm tint, dark text. */
-.print-banner {
+.print-banner,
+.audio-warning {
     -fx-background-color: -ui-secondary-soft;
     -fx-border-color: -ui-secondary;
     -fx-text-fill: -ui-secondary;
@@ -716,6 +717,22 @@
 .status-cancelled {
     -fx-background-color: -status-cancelled-bg;
     -fx-text-fill: -status-cancelled-ink;
+}
+
+/* Payment is its own axis: the chip sits next to the status chip, never inside it. */
+.payment-paid {
+    -fx-background-color: -status-ready-bg;
+    -fx-text-fill: -status-ready-ink;
+}
+
+.payment-unpaid {
+    -fx-background-color: -status-pending-bg;
+    -fx-text-fill: -status-pending-ink;
+}
+
+.payment-refunded {
+    -fx-background-color: -ui-secondary-soft;
+    -fx-text-fill: -ui-secondary;
 }
 
 .action-primary {

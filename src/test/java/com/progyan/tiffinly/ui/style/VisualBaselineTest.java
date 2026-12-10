@@ -9,8 +9,14 @@ import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.hardware.audio.AnnouncementService;
 import com.progyan.tiffinly.hardware.printer.PrintService;
+import com.progyan.tiffinly.orders.Order;
+import com.progyan.tiffinly.orders.OrderLine;
 import com.progyan.tiffinly.orders.OrderService;
+import com.progyan.tiffinly.orders.OrderStatus;
+import com.progyan.tiffinly.orders.PaymentStatus;
+import com.progyan.tiffinly.payments.PaymentService;
 import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
@@ -231,7 +237,27 @@ class VisualBaselineTest {
         demo.adjust(TEA, 1);
         demo.save("s2", DemoPayment.CASH);
         return new Shell(strings, menuService(), cashService(),
-                mock(OrderService.class), mock(PrintService.class), demo, settingsService());
+                orderService(), mock(PaymentService.class),
+                mock(PrintService.class), mock(AnnouncementService.class), demo,
+                settingsService());
+    }
+
+    /** Orders reads saved orders; three rows keep its baseline meaningful. */
+    private static OrderService orderService() {
+        OrderService orders = mock(OrderService.class);
+        when(orders.activeOrders()).thenReturn(List.of(
+                order("o3", 3, OrderStatus.READY, PaymentStatus.PAID),
+                order("o2", 2, OrderStatus.PENDING, PaymentStatus.UNPAID),
+                order("o1", 1, OrderStatus.PENDING, PaymentStatus.PAID)));
+        return orders;
+    }
+
+    private static Order order(String id, int token, OrderStatus status, PaymentStatus payment) {
+        long total = 8000L * token;
+        return new Order(id, java.time.LocalDate.of(2026, 12, 10), token,
+                "ORD-20261210-%05d".formatted(token), status, payment, total, null, "s1",
+                "2026-12-10T09:00:00+05:45", "2026-12-10T09:00:00+05:45", null, null, null,
+                List.of(new OrderLine(id + "-l1", "i1", "Veg Momo", 8000, token, total)));
     }
 
     private static DemoStore demoStore() {

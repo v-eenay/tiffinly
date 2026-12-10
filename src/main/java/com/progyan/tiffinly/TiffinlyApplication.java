@@ -2,9 +2,11 @@ package com.progyan.tiffinly;
 
 import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.common.config.AppSettings;
+import com.progyan.tiffinly.hardware.audio.AnnouncementService;
 import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.orders.OrderService;
+import com.progyan.tiffinly.payments.PaymentService;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.component.BrandMark;
 import com.progyan.tiffinly.ui.demo.DemoStore;
@@ -43,6 +45,7 @@ public class TiffinlyApplication extends Application {
 
     private ConfigurableApplicationContext context;
     private PrintService printService;
+    private AnnouncementService announcementService;
     private ExecutorService languageSaver;
 
     public static void main(String[] args) {
@@ -66,11 +69,14 @@ public class TiffinlyApplication extends Application {
         DemoStore demoStore = new DemoStore(
                 settings.resolvedDataDir().resolve("demo-state.tsv"), context.getBean(Clock.class));
         printService = context.getBean(PrintService.class);
+        announcementService = context.getBean(AnnouncementService.class);
         Shell shell = new Shell(strings,
                 context.getBean(MenuService.class),
                 context.getBean(CashService.class),
                 context.getBean(OrderService.class),
+                context.getBean(PaymentService.class),
                 printService,
+                announcementService,
                 demoStore,
                 settingsService);
 
@@ -104,13 +110,17 @@ public class TiffinlyApplication extends Application {
         strings.localeProperty().addListener((observable, previous, current) ->
                 languageSaver.submit(() -> settingsService.saveLanguage(current.getLanguage())));
 
-        // Recover interrupted jobs and start the one printer worker. It never runs in
-        // tests unless a test asks for it.
+        // Recover interrupted jobs and start the one printer worker; the speaker gets
+        // its own worker. Neither runs in tests unless a test asks for it.
         printService.start();
+        announcementService.start();
     }
 
     @Override
     public void stop() {
+        if (announcementService != null) {
+            announcementService.stop();
+        }
         if (printService != null) {
             printService.stop();
         }

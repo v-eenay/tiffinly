@@ -19,17 +19,19 @@ business rule.
 | 56 visual baselines: 7 screens, 4 sizes, 2 languages | Real | `VisualBaselineTest` |
 | POS catalogue, cart, save and token | Real menu and orders; cart is UI state | `PosView`, `CartModel` |
 | POS save, token feedback | Real | `PosView` calls `OrderService` and `PaymentService`; `PosViewTest` |
-| Orders: list, filter, search, ready/complete/cancel | **Sample** | `OrdersView` reads `DemoStore` |
+| Orders: list, filter, search, ready/complete/cancel, pay, refund, reprint, announce | Real | `OrdersView` calls `OrderService`, `PaymentService`, `PrintService`, `AnnouncementService`; `OrdersViewTest`, `OrdersViewServicesTest` |
 | Kitchen cards and actions | **Sample** | `KitchenView` reads `DemoStore` |
 | Customer ready board | **Sample** | `BoardWindow` reads `DemoStore` |
 | Reports: presets, KPIs, payment table, top items, CSV | **Sample** | `ReportsView` aggregates `DemoStore` |
 | Printer queue, receipt formatter, reprint, test print, failure banner | Real | `hardware.printer`, `PrintQueueTest`, `ReceiptFormatterTest` |
-| Announce, audio and display | **Missing** | Buttons disabled |
-| Pay and refund in Orders | **Missing** | No action, no dialog, no string |
+| Announce token | Real queue and wording; OS speech unverified | `hardware.audio`, `AnnouncementServiceTest` |
+| Customer display control | **Missing** | Disabled in `SettingsView` |
+| Pay and refund in Orders | Real | `PaymentDialog`, `RefundDialog`, `PaymentService` |
 | Test print, test announcement, test display | **Missing** | Disabled in `SettingsView` |
 | Backup now, restore, retention | **Missing** | Disabled in `SettingsView` |
 | Printer integration | Real (file gateway; device unverified) | `PrinterGateway`, `PrintServiceImpl` |
-| Audio and display integration | **Missing** | `hardware/audio` and `hardware/display` have only `package-info` |
+| Audio integration | Real on Windows (SAPI in a child process); a log file elsewhere | `hardware/audio` |
+| Display integration | **Missing** | `hardware/display` has only `package-info` |
 | Orders and tokens (create, status machine, daily tokens) | Real | `OrderService`, `TokenService`, `OrderServiceTest` |
 | Payment and refund ledger (pay, full refund, cash nets) | Real | `PaymentService`, `PaymentServiceTest` |
 | Report queries | **Missing** | `reports/` has only `package-info` |
@@ -108,8 +110,20 @@ Each package ends with a test that proves it, not with a screenshot alone.
   both bundles, `OrdersViewTest`.
 - Depends on: P2, P5.
 - Exit test: a paid, refunded and re-paid order shows the right state; paying without
-  a session follows the refund-session decision; a failed print does not change the
-  order and shows the banner; search finds by token and order number after a restart.
+a session follows the refund-session decision; a failed print does not change the
+order and shows the banner; search finds by token and order number after a restart.
+- **Done 2026-12-10.** The screen reads `OrderService.activeOrders()` and shows a
+  payment chip beside the status chip. Pay and Refund run off the FX thread against
+  `PaymentService`, with the choices in `PaymentDialog` and `RefundDialog`. Announce
+  works through the new `hardware.audio` queue; Reprint is unchanged. The list is one
+  query, and the status filter and the token/order search run on that list, not as
+  separate SQL. `OrdersViewServicesTest` proves a real refund and a second payment,
+  and the refusal when no cash session is open. `OrdersViewTest` covers the filter,
+  search, pay, refund error, announce, reprint and print banner. One action runs at a
+  time, so a second click cannot send a second payment. The payment dialog shows the
+  amount and starts on the default method from Settings, and the reference field is
+  digital-only. OS speech, the speaker and the real keyboard remain unverified on a
+  live screen.
 
 ### P5. Printer queue and receipt UI
 

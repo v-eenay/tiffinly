@@ -1,21 +1,22 @@
 package com.progyan.tiffinly.ui.screen;
 
+import com.progyan.tiffinly.hardware.audio.AnnouncementService;
 import com.progyan.tiffinly.hardware.printer.PrintService;
+import com.progyan.tiffinly.orders.Order;
+import com.progyan.tiffinly.orders.OrderException;
+import com.progyan.tiffinly.orders.OrderService;
+import com.progyan.tiffinly.orders.OrderStatus;
+import com.progyan.tiffinly.orders.PaymentStatus;
+import com.progyan.tiffinly.payments.PaymentException;
+import com.progyan.tiffinly.payments.PaymentMethod;
+import com.progyan.tiffinly.payments.PaymentService;
 import com.progyan.tiffinly.ui.component.Dialogs;
 import com.progyan.tiffinly.ui.component.EmptyState;
-import com.progyan.tiffinly.ui.demo.DemoException;
+import com.progyan.tiffinly.ui.component.PaymentDialog;
+import com.progyan.tiffinly.ui.component.RefundDialog;
+import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.icons.Icon;
 import com.progyan.tiffinly.ui.icons.Lucide;
-import com.progyan.tiffinly.ui.demo.DemoOrder;
-import com.progyan.tiffinly.ui.demo.DemoPayment;
-import com.progyan.tiffinly.ui.demo.DemoStatus;
-import com.progyan.tiffinly.ui.demo.DemoStore;
-import com.progyan.tiffinly.ui.i18n.Strings;
-import javafx.animation.KeyFrame;
-import javafx.animation.PauseTransition;
-import javafx.animation.Timeline;
-import javafx.application.Platform;
-import javafx.util.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -23,6 +24,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import javafx.animation.KeyFrame;
+import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
+import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
@@ -41,77 +46,92 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
-import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
+import javafx.util.Duration;
 
 /**
- * Orders, running on the shared demo store: active orders only, with a status
- * filter, a token or order-number search and the status actions the order rules
- * allow.
+ * Orders, running on the saved orders: the active list, a status filter, a token or
+ * order-number search, and the actions the order and payment rules allow.
  *
- * <p>Complete asks before completing an unpaid order, and cancel requires a reason
- * (the demo keeps no audit history, so the reason is only asked for). Reprint queues
- * a new print job for the selected order; a persistent banner names failed prints.
- * Announcements stay visibly unavailable until the ready-board step.
+ * <p>Every service call runs off the JavaFX thread and the list is read again after
+ * it, so the screen never shows a state the database does not have. Pay records the
+ * full amount with the chosen method; Refund needs a reason and uses an open cash
+ * session; Complete asks before completing an unpaid order; Cancel needs a reason.
+ * Reprint and Announce stay separate from the order: a printer or speaker failure is
+ * a short warning and never changes saved data.
  */
 public final class OrdersView extends BorderPane {
 
     private final Strings strings;
-    private final DemoStore demo;
+    private final OrderService orders;
+    private final PaymentService payments;
     private final PrintService printService;
+    private final AnnouncementService announcements;
+    private final PaymentMethod defaultMethod;
     private final Runnable openBoard;
-    private final ExecutorService printWorker = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "orders-reprint");
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "orders-screen");
         thread.setDaemon(true);
         return thread;
     });
 
     private final TextField search = new TextField();
     private final ToggleGroup filterGroup = new ToggleGroup();
-    private final TableView<DemoOrder> table = new TableView<>();
+    private final TableView<Order> table = new TableView<>();
+    private final Button payButton = new Button();
+    private final Button refundButton = new Button();
     private final Button readyButton = new Button();
     private final Button completeButton = new Button();
     private final Button cancelButton = new Button();
     private final Button reprintButton = new Button();
+    private final Button announceButton = new Button();
     private final Label printBanner = new Label();
+    private final Label audioWarning = new Label();
     private final Label context = new Label();
     private final HBox notice = new HBox(8);
     private final Label noticeText = new Label();
     private final Button undoButton = new Button();
 
     private PauseTransition noticeTimer;
-    private DemoStatus filter;
+    private List<Order> loaded = List.of();
+    private OrderStatus filter;
     private String selectedId;
+    private boolean busy;
 
-    public OrdersView(Strings strings, DemoStore demo, PrintService printService,
-                      Runnable openBoard) {
+    public OrdersView(Strings strings, OrderService orders, PaymentService payments,
+                      PrintService printService, AnnouncementService announcements,
+                      PaymentMethod defaultMethod, Runnable openBoard) {
         this.strings = strings;
-        this.demo = demo;
+        this.orders = orders;
+        this.payments = payments;
         this.printService = printService;
+        this.announcements = announcements;
+        this.defaultMethod = defaultMethod;
         this.openBoard = openBoard;
 
         getStyleClass().add("orders");
         setTop(header());
         setCenter(body());
 
-        demo.addListener(this::render);
         strings.localeProperty().addListener((observable, previous, current) -> {
             search.setPromptText(strings.text("orders.search.prompt"));
             table.refresh();
             render();
         });
-        // The worker changes the failure count off the FX thread; a cheap poll keeps the
-        // banner honest without binding the view to the printer.
-        Timeline printPoll = new Timeline(
-                new KeyFrame(Duration.seconds(2), event -> refreshPrintBanner()));
-        printPoll.setCycleCount(Timeline.INDEFINITE);
-        printPoll.play();
-        render();
+        // Hardware state lives behind services without a callback, so a cheap poll
+        // keeps the two small warnings honest.
+        Timeline poll = new Timeline(new KeyFrame(Duration.seconds(2), event -> {
+            refreshPrintBanner();
+            refreshAudioWarning();
+        }));
+        poll.setCycleCount(Timeline.INDEFINITE);
+        poll.play();
+        refresh();
     }
 
     /** Ctrl+F on this screen. */
@@ -120,10 +140,23 @@ public final class OrdersView extends BorderPane {
         search.selectAll();
     }
 
+    /** Reads the active orders again; the shell calls this when the screen is shown. */
+    public void refresh() {
+        worker.submit(() -> {
+            try {
+                List<Order> active = orders.activeOrders();
+                Platform.runLater(() -> {
+                    loaded = active;
+                    render();
+                });
+            } catch (RuntimeException failure) {
+                Platform.runLater(() -> notifyUser(strings.text("orders.error.load")));
+            }
+        });
+    }
+
     private Node header() {
         Label title = boundLabel("nav.orders", "view-title");
-        Label chip = boundLabel("ui.demo", "chip");
-        chip.accessibleTextProperty().bind(chip.textProperty());
         context.getStyleClass().add("view-subtitle");
         VBox heading = new VBox(2, title, context);
 
@@ -136,30 +169,22 @@ public final class OrdersView extends BorderPane {
         reprintButton.setDisable(true);
         reprintButton.setOnAction(event -> reprintSelected());
 
-        Button announce = unavailableButton("orders.announce", Icon.VOLUME,
-                "orders.announceNote");
+        announceButton.textProperty().bind(strings.bind("orders.announce"));
+        announceButton.setGraphic(Lucide.icon(Icon.VOLUME, 16));
+        announceButton.getStyleClass().addAll("button", "announce-order");
+        announceButton.setDisable(true);
+        announceButton.setOnAction(event -> announceSelected());
+
         Button board = new Button();
         board.textProperty().bind(strings.bind("board.open"));
         board.setGraphic(Lucide.icon(Icon.MONITOR, 16));
         board.getStyleClass().add("button");
         board.setOnAction(event -> openBoard.run());
 
-        HBox header = new HBox(10, heading, chip, spacer, reprintButton, announce, board);
+        HBox header = new HBox(10, heading, spacer, reprintButton, announceButton, board);
         header.getStyleClass().add("view-header");
         header.setAlignment(Pos.CENTER_LEFT);
         return header;
-    }
-
-    private Button unavailableButton(String key, Icon icon, String noteKey) {
-        Button button = new Button();
-        button.textProperty().bind(strings.bind(key));
-        button.setGraphic(Lucide.icon(icon, 16));
-        button.getStyleClass().add("button");
-        button.setDisable(true);
-        Tooltip note = new Tooltip();
-        note.textProperty().bind(strings.bind(noteKey));
-        button.setTooltip(note);
-        return button;
     }
 
     private Node body() {
@@ -177,22 +202,27 @@ public final class OrdersView extends BorderPane {
 
         table.getStyleClass().add("orders-table");
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
-        TableColumn<DemoOrder, String> orderNo = column("orders.orderNo", 175, DemoOrder::orderNo);
-        TableColumn<DemoOrder, String> total = column("orders.total", 105,
+        TableColumn<Order, String> orderNo = column("orders.orderNo", 175, Order::orderNo);
+        TableColumn<Order, String> total = column("orders.total", 105,
                 order -> strings.money(order.totalPaisa()));
         orderNo.setStyle("-fx-font-family: 'IBM Plex Mono'; -fx-font-size: 12px;");
         total.setStyle("-fx-font-family: 'IBM Plex Mono';");
         table.getColumns().setAll(List.of(
-                column("orders.token", 70, DemoOrder::tokenLabel),
+                column("orders.token", 70, OrdersView::tokenLabel),
                 orderNo,
-                column("orders.items", 280, OrdersView::itemsSummary),
+                column("orders.items", 260, OrdersView::itemsSummary),
                 total,
-                column("orders.payment", 100, order -> strings.text(order.payment().labelKey())),
+                paymentColumn(),
                 statusColumn()));
-        table.getSelectionModel().selectedItemProperty().addListener((observable, previous, selected) -> {
-            selectedId = selected == null ? null : selected.id();
-            updateActions();
-        });
+        // A reload replaces the items and clears the selection for a moment; keep the
+        // remembered id so the same order is selected again after the new rows arrive.
+        table.getSelectionModel().selectedItemProperty().addListener(
+                (observable, previous, selected) -> {
+                    if (selected != null) {
+                        selectedId = selected.id();
+                    }
+                    updateActions();
+                });
         VBox.setVgrow(table, Priority.ALWAYS);
 
         notice.getStyleClass().add("notice");
@@ -214,31 +244,39 @@ public final class OrdersView extends BorderPane {
         printBanner.setWrapText(true);
         printBanner.setVisible(false);
         printBanner.setManaged(false);
-        refreshPrintBanner();
 
-        VBox body = new VBox(10, hardwareNote, printBanner, filters, notice, table, actionBar());
-        return body;
+        audioWarning.getStyleClass().addAll("notice", "audio-warning");
+        audioWarning.setMaxWidth(Double.MAX_VALUE);
+        audioWarning.setWrapText(true);
+        audioWarning.setVisible(false);
+        audioWarning.setManaged(false);
+
+        refreshPrintBanner();
+        refreshAudioWarning();
+
+        return new VBox(10, hardwareNote, printBanner, audioWarning, filters, notice, table,
+                actionBar());
     }
 
     private Node filterBar() {
         HBox bar = new HBox(6);
         bar.getStyleClass().add("filter-bar");
         filterButton(bar, "orders.filter.all", null);
-        filterButton(bar, "orders.filter.pending", DemoStatus.PENDING);
-        filterButton(bar, "orders.filter.preparing", DemoStatus.PREPARING);
-        filterButton(bar, "orders.filter.ready", DemoStatus.READY);
+        filterButton(bar, "orders.filter.pending", OrderStatus.PENDING);
+        filterButton(bar, "orders.filter.preparing", OrderStatus.PREPARING);
+        filterButton(bar, "orders.filter.ready", OrderStatus.READY);
         filterGroup.selectedToggleProperty().addListener((observable, previous, selected) -> {
             if (selected == null) {
                 filterGroup.selectToggle(previous);
             } else {
-                filter = (DemoStatus) selected.getUserData();
+                filter = (OrderStatus) selected.getUserData();
                 render();
             }
         });
         return bar;
     }
 
-    private void filterButton(HBox bar, String key, DemoStatus status) {
+    private void filterButton(HBox bar, String key, OrderStatus status) {
         ToggleButton button = new ToggleButton();
         button.textProperty().bind(strings.bind(key));
         button.getStyleClass().add("filter-button");
@@ -250,8 +288,9 @@ public final class OrdersView extends BorderPane {
         bar.getChildren().add(button);
     }
 
-    private TableColumn<DemoOrder, String> column(String key, double width, Function<DemoOrder, String> value) {
-        TableColumn<DemoOrder, String> column = new TableColumn<>();
+    private TableColumn<Order, String> column(String key, double width,
+                                              Function<Order, String> value) {
+        TableColumn<Order, String> column = new TableColumn<>();
         column.textProperty().bind(strings.bind(key));
         column.setPrefWidth(width);
         column.setSortable(false);
@@ -259,8 +298,39 @@ public final class OrdersView extends BorderPane {
         return column;
     }
 
-    private TableColumn<DemoOrder, String> statusColumn() {
-        TableColumn<DemoOrder, String> column = new TableColumn<>();
+    /** Payment is a separate axis from preparation, so it gets its own chip column. */
+    private TableColumn<Order, String> paymentColumn() {
+        TableColumn<Order, String> column = new TableColumn<>();
+        column.textProperty().bind(strings.bind("orders.payment"));
+        column.setPrefWidth(100);
+        column.setSortable(false);
+        column.setCellValueFactory(data ->
+                new ReadOnlyStringWrapper(data.getValue().paymentStatus().name()));
+        column.setCellFactory(ignored -> new TableCell<>() {
+            private final Label chip = new Label();
+
+            @Override
+            protected void updateItem(String value, boolean empty) {
+                super.updateItem(value, empty);
+                if (empty || value == null) {
+                    setGraphic(null);
+                    setText(null);
+                    return;
+                }
+                PaymentStatus status = PaymentStatus.valueOf(value);
+                String name = status.name().toLowerCase(Locale.ROOT);
+                chip.setText(strings.text("pay." + name));
+                chip.setAccessibleText(chip.getText());
+                chip.getStyleClass().setAll("status-chip", "payment-chip", "payment-" + name);
+                setGraphic(chip);
+                setText(null);
+            }
+        });
+        return column;
+    }
+
+    private TableColumn<Order, String> statusColumn() {
+        TableColumn<Order, String> column = new TableColumn<>();
         column.textProperty().bind(strings.bind("orders.status"));
         column.setPrefWidth(110);
         column.setSortable(false);
@@ -276,11 +346,11 @@ public final class OrdersView extends BorderPane {
                     setText(null);
                     return;
                 }
-                DemoStatus status = DemoStatus.valueOf(value);
-                String style = "status-" + status.name().toLowerCase(Locale.ROOT);
-                chip.setText(strings.text("status." + status.name().toLowerCase(Locale.ROOT)));
+                OrderStatus status = OrderStatus.valueOf(value);
+                String name = status.name().toLowerCase(Locale.ROOT);
+                chip.setText(strings.text("status." + name));
                 chip.setAccessibleText(chip.getText());
-                chip.getStyleClass().setAll("status-chip", style);
+                chip.getStyleClass().setAll("status-chip", "status-" + name);
                 setGraphic(chip);
                 setText(null);
             }
@@ -289,19 +359,33 @@ public final class OrdersView extends BorderPane {
     }
 
     private Node actionBar() {
+        payButton.textProperty().bind(strings.bind("orders.pay"));
+        payButton.getStyleClass().addAll("button", "pay-order");
+        payButton.setDisable(true);
+        payButton.setOnAction(event -> askPay());
+
+        refundButton.textProperty().bind(strings.bind("orders.refund"));
+        refundButton.getStyleClass().addAll("button", "refund-order");
+        refundButton.setDisable(true);
+        refundButton.setOnAction(event -> askRefund());
+
         readyButton.textProperty().bind(strings.bind("orders.markReady"));
         readyButton.getStyleClass().addAll("button", "action-primary", "mark-ready");
-        readyButton.setOnAction(event -> moveTo(DemoStatus.READY));
+        readyButton.setDisable(true);
+        readyButton.setOnAction(event -> moveSelected(OrderStatus.READY, null, false));
 
         completeButton.textProperty().bind(strings.bind("orders.complete"));
         completeButton.getStyleClass().addAll("button", "action-primary", "complete-order");
+        completeButton.setDisable(true);
         completeButton.setOnAction(event -> askComplete());
 
         cancelButton.textProperty().bind(strings.bind("orders.cancel"));
         cancelButton.getStyleClass().addAll("button", "action-danger", "cancel-order");
+        cancelButton.setDisable(true);
         cancelButton.setOnAction(event -> askCancel());
 
-        HBox actions = new HBox(8, readyButton, completeButton, cancelButton);
+        HBox actions = new HBox(8, payButton, refundButton, readyButton, completeButton,
+                cancelButton);
         actions.setAlignment(Pos.CENTER_LEFT);
         return actions;
     }
@@ -309,9 +393,16 @@ public final class OrdersView extends BorderPane {
     // --- rendering ------------------------------------------------------------
 
     private void render() {
-        List<DemoOrder> rows = visible();
-        long active = demo.orders().stream().filter(order -> order.status().active()).count();
-        context.setText(String.format(strings.text("orders.context"), active));
+        String needle = search.getText() == null
+                ? ""
+                : search.getText().trim().toLowerCase(Locale.ROOT);
+        List<Order> rows = loaded.stream()
+                .filter(order -> filter == null || order.status() == filter)
+                .filter(order -> matches(order, needle))
+                .sorted(Comparator.comparingInt(Order::tokenNo).reversed())
+                .toList();
+
+        context.setText(String.format(strings.text("orders.context"), loaded.size()));
         table.setItems(FXCollections.observableArrayList(rows));
         if (selectedId != null) {
             rows.stream()
@@ -323,27 +414,17 @@ public final class OrdersView extends BorderPane {
         updateActions();
     }
 
-    private List<DemoOrder> visible() {
-        String needle = search.getText() == null ? "" : search.getText().trim().toLowerCase(Locale.ROOT);
-        return demo.orders().stream()
-                .filter(order -> order.status().active())
-                .filter(order -> filter == null || order.status() == filter)
-                .filter(order -> matches(order, needle))
-                .sorted(Comparator.comparingInt(DemoOrder::token).reversed())
-                .toList();
-    }
-
-    private static boolean matches(DemoOrder order, String needle) {
+    private static boolean matches(Order order, String needle) {
         if (needle.isEmpty()) {
             return true;
         }
-        return order.tokenLabel().contains(needle)
-                || Integer.toString(order.token()).equals(needle)
+        return tokenLabel(order).contains(needle)
+                || Integer.toString(order.tokenNo()).equals(needle)
                 || order.orderNo().toLowerCase(Locale.ROOT).contains(needle);
     }
 
     private Node placeholder() {
-        boolean anyActive = demo.orders().stream().anyMatch(order -> order.status().active());
+        boolean anyActive = !loaded.isEmpty();
         Node action = null;
         if (anyActive && (filter != null || !search.getText().isBlank())) {
             Button clear = new Button(strings.text("orders.clearFilters"));
@@ -363,12 +444,25 @@ public final class OrdersView extends BorderPane {
     }
 
     private void updateActions() {
-        DemoOrder order = selectedOrder();
-        DemoStatus status = order == null ? null : order.status();
-        readyButton.setDisable(status != DemoStatus.PENDING && status != DemoStatus.PREPARING);
-        completeButton.setDisable(status != DemoStatus.READY);
-        cancelButton.setDisable(order == null);
-        reprintButton.setDisable(order == null);
+        Order order = selectedOrder();
+        OrderStatus status = order == null ? null : order.status();
+        // One action at a time: a second click on Pay must not send a second payment.
+        readyButton.setDisable(busy || status != OrderStatus.PENDING
+                && status != OrderStatus.PREPARING);
+        completeButton.setDisable(busy || status != OrderStatus.READY);
+        cancelButton.setDisable(busy || order == null);
+        reprintButton.setDisable(busy || order == null);
+        announceButton.setDisable(busy || status != OrderStatus.READY);
+        payButton.setDisable(busy || order == null
+                || order.paymentStatus() == PaymentStatus.PAID
+                || status == OrderStatus.CANCELLED);
+        refundButton.setDisable(busy || order == null
+                || order.paymentStatus() != PaymentStatus.PAID);
+    }
+
+    private void setBusy(boolean value) {
+        busy = value;
+        updateActions();
     }
 
     private void refreshPrintBanner() {
@@ -381,14 +475,27 @@ public final class OrdersView extends BorderPane {
         }
     }
 
-    // --- printing -------------------------------------------------------------
+    private void refreshAudioWarning() {
+        boolean failed = announcements.hasFailure();
+        audioWarning.setVisible(failed);
+        audioWarning.setManaged(failed);
+        if (failed) {
+            audioWarning.setText(strings.text("orders.audio.failed"));
+        }
+    }
+
+    // --- printing and announcing ----------------------------------------------
 
     private void reprintSelected() {
-        DemoOrder order = selectedOrder();
+        Order order = selectedOrder();
         if (order == null) {
             return;
         }
-        printWorker.submit(() -> {
+        if (busy) {
+            return;
+        }
+        setBusy(true);
+        worker.submit(() -> {
             String key;
             try {
                 printService.reprint(order.id());
@@ -397,31 +504,157 @@ public final class OrdersView extends BorderPane {
                 key = "orders.reprintFailed";
             }
             String message = strings.text(key);
-            Platform.runLater(() -> notifyUser(message));
+            Platform.runLater(() -> {
+                setBusy(false);
+                notifyUser(message);
+            });
         });
     }
 
-    private DemoOrder selectedOrder() {
-        return table.getSelectionModel().getSelectedItem();
-    }
-
-    private static String itemsSummary(DemoOrder order) {
-        return order.lines().stream()
-                .map(line -> line.quantity() + "\u00D7 " + line.name())
-                .collect(Collectors.joining(", "));
-    }
-
-    // --- actions --------------------------------------------------------------
-
-    private void askComplete() {
-        DemoOrder order = selectedOrder();
+    private void announceSelected() {
+        Order order = selectedOrder();
         if (order == null) {
             return;
         }
-        if (order.payment() == DemoPayment.UNPAID && !confirmUnpaid()) {
+        announce(order);
+    }
+
+    /** Ctrl+R: announce the selected ready order, or repeat the last sentence. */
+    public void announceFromKeyboard() {
+        Order order = selectedOrder();
+        if (order != null && order.status() == OrderStatus.READY) {
+            announce(order);
+        } else {
+            announcements.repeat();
+        }
+    }
+
+    /** Queues the ready announcement; the speaker runs on its own worker. */
+    void announce(Order order) {
+        announcements.announce(order.tokenNo());
+        notifyUser(String.format(strings.text("orders.notice.announced"), tokenLabel(order)));
+    }
+
+    // --- paying and refunding -------------------------------------------------
+
+    private void askPay() {
+        Order order = selectedOrder();
+        if (order == null) {
             return;
         }
-        moveTo(DemoStatus.COMPLETED);
+        PaymentDialog.ask(owner(), strings, order.totalPaisa(), defaultMethod).ifPresent(entry ->
+                pay(order, entry.method(), entry.reference()));
+    }
+
+    /** Records the full payment; the service takes the amount from the saved order. */
+    void pay(Order order, PaymentMethod method, String reference) {
+        if (busy) {
+            return;
+        }
+        setBusy(true);
+        worker.submit(() -> {
+            try {
+                payments.pay(order.id(), method, reference);
+                String message = String.format(
+                        strings.text("orders.notice.paid"), tokenLabel(order));
+                Platform.runLater(() -> {
+                    setBusy(false);
+                    notifyUser(message);
+                    refresh();
+                });
+            } catch (PaymentException rejected) {
+                String key = switch (rejected.reason()) {
+                    case SESSION_REQUIRED -> "orders.error.session";
+                    case ORDER_CANCELLED -> "orders.error.cancelled";
+                    case ALREADY_PAID -> "orders.error.alreadyPaid";
+                    case STATUS_CONFLICT -> "orders.error.status";
+                    case BUSY -> "orders.error.busy";
+                    default -> "orders.error.payment";
+                };
+                Platform.runLater(() -> {
+                    setBusy(false);
+                    notifyUser(strings.text(key));
+                });
+            } catch (RuntimeException failure) {
+                Platform.runLater(() -> {
+                    setBusy(false);
+                    notifyUser(strings.text("orders.error.payment"));
+                });
+            }
+        });
+    }
+
+    private void askRefund() {
+        Order order = selectedOrder();
+        if (order == null) {
+            return;
+        }
+        RefundDialog.ask(owner(), strings, order.totalPaisa())
+                .ifPresent(reason -> refund(order, reason));
+    }
+
+    /** Refunds the whole payment with its original method and the given reason. */
+    void refund(Order order, String reason) {
+        if (busy) {
+            return;
+        }
+        setBusy(true);
+        worker.submit(() -> {
+            try {
+                payments.refund(order.id(), reason);
+                String message = String.format(
+                        strings.text("orders.notice.refunded"), tokenLabel(order));
+                Platform.runLater(() -> {
+                    setBusy(false);
+                    notifyUser(message);
+                    refresh();
+                });
+            } catch (PaymentException rejected) {
+                String key = switch (rejected.reason()) {
+                    case SESSION_REQUIRED -> "orders.error.session";
+                    case NOT_PAID -> "orders.error.notPaid";
+                    case STATUS_CONFLICT -> "orders.error.status";
+                    case BUSY -> "orders.error.busy";
+                    default -> "orders.error.refund";
+                };
+                Platform.runLater(() -> {
+                    setBusy(false);
+                    notifyUser(strings.text(key));
+                });
+            } catch (RuntimeException failure) {
+                Platform.runLater(() -> {
+                    setBusy(false);
+                    notifyUser(strings.text("orders.error.refund"));
+                });
+            }
+        });
+    }
+
+    // --- preparation actions --------------------------------------------------
+
+    private Order selectedOrder() {
+        return table.getSelectionModel().getSelectedItem();
+    }
+
+    private static String itemsSummary(Order order) {
+        return order.lines().stream()
+                .map(line -> line.quantity() + "\u00D7 " + line.itemName())
+                .collect(Collectors.joining(", "));
+    }
+
+    private static String tokenLabel(Order order) {
+        return "%03d".formatted(order.tokenNo());
+    }
+
+    private void askComplete() {
+        Order order = selectedOrder();
+        if (order == null) {
+            return;
+        }
+        if (order.paymentStatus() == PaymentStatus.UNPAID && !confirmUnpaid()) {
+            return;
+        }
+        moveSelected(OrderStatus.COMPLETED, null, order.paymentStatus() == PaymentStatus.UNPAID);
     }
 
     private boolean confirmUnpaid() {
@@ -438,7 +671,7 @@ public final class OrdersView extends BorderPane {
     }
 
     private void askCancel() {
-        DemoOrder order = selectedOrder();
+        Order order = selectedOrder();
         if (order == null) {
             return;
         }
@@ -479,61 +712,79 @@ public final class OrdersView extends BorderPane {
         });
         dialog.setResultConverter(chosen -> chosen == cancel ? reason.getText().trim() : null);
 
-        javafx.application.Platform.runLater(reason::requestFocus);
-        dialog.showAndWait().ifPresent(text -> moveTo(DemoStatus.CANCELLED));
+        Platform.runLater(reason::requestFocus);
+        dialog.showAndWait().ifPresent(text -> moveSelected(OrderStatus.CANCELLED, text, false));
     }
 
-    private void moveTo(DemoStatus next) {
-        DemoOrder order = selectedOrder();
+    private void moveSelected(OrderStatus next, String reason, boolean unpaidConfirmed) {
+        Order order = selectedOrder();
         if (order == null) {
             return;
         }
-        DemoStatus previous = order.status();
-        try {
-            demo.setStatus(order.id(), next);
-            selectedId = next.active() ? order.id() : null;
-            showNotice(order, next, previous);
-        } catch (DemoException failure) {
-            Alert alert = Dialogs.alert(Alert.AlertType.ERROR, owner(),
-                    strings.text("orders.error.title"), strings.text(switch (failure.reason()) {
-                        case NOT_ALLOWED -> "orders.error.notAllowed";
-                        case NOT_FOUND -> "orders.error.notFound";
-                        case EMPTY_CART -> "orders.error.generic";
-                    }));
-            if (failure.reason() == DemoException.Reason.NOT_ALLOWED) {
-                alert.setContentText(String.format(strings.text("orders.error.currentStatus"),
-                        strings.text("status." + order.status().name().toLowerCase(Locale.ROOT))));
-            }
-            alert.showAndWait();
+        OrderStatus previous = order.status();
+        if (!previous.canMoveTo(next)) {
+            notifyUser(strings.text("orders.error.notAllowed"));
+            return;
         }
-        render();
+        change(order, previous, next, reason, unpaidConfirmed, previous);
     }
 
-    /** A local confirmation with Undo when the order rules allow the step back. */
-    private void showNotice(DemoOrder order, DemoStatus next, DemoStatus previous) {
-        String key = switch (next) {
-            case READY -> "orders.notice.ready";
-            case PREPARING -> "orders.notice.preparing";
-            case COMPLETED -> "orders.notice.completed";
-            case CANCELLED -> "orders.notice.cancelled";
-            case PENDING -> "orders.notice.pending";
-        };
-        noticeText.setText(String.format(strings.text(key), order.tokenLabel()));
+    /** Applies a guarded change against the state the row shows, then reloads. */
+    private void change(Order order, OrderStatus expected, OrderStatus next, String reason,
+                        boolean unpaidConfirmed, OrderStatus undoTo) {
+        if (busy) {
+            return;
+        }
+        setBusy(true);
+        worker.submit(() -> {
+            try {
+                orders.changeStatus(order.id(), expected, next, reason, unpaidConfirmed);
+                String key = switch (next) {
+                    case READY -> "orders.notice.ready";
+                    case PREPARING -> "orders.notice.preparing";
+                    case COMPLETED -> "orders.notice.completed";
+                    case CANCELLED -> "orders.notice.cancelled";
+                    case PENDING -> "orders.notice.pending";
+                };
+                String message = String.format(strings.text(key), tokenLabel(order));
+                Platform.runLater(() -> {
+                    setBusy(false);
+                    selectedId = next.terminal() ? null : order.id();
+                    showNotice(message, order, next, undoTo);
+                    refresh();
+                });
+            } catch (OrderException rejected) {
+                String key = switch (rejected.reason()) {
+                    case STALE_STATUS -> "orders.error.status";
+                    case NOT_FOUND -> "orders.error.notFound";
+                    case REASON_REQUIRED -> "orders.cancel.reasonRequired";
+                    case ILLEGAL_TRANSITION -> "orders.error.notAllowed";
+                    default -> "orders.error.generic";
+                };
+                Platform.runLater(() -> {
+                    setBusy(false);
+                    notifyUser(strings.text(key));
+                    refresh();
+                });
+            } catch (RuntimeException failure) {
+                Platform.runLater(() -> {
+                    setBusy(false);
+                    notifyUser(strings.text("orders.error.generic"));
+                });
+            }
+        });
+    }
 
-        boolean canUndo = next.canMoveTo(previous);
+    private void showNotice(String message, Order order, OrderStatus applied,
+                            OrderStatus undoTo) {
+        noticeText.setText(message);
+        boolean canUndo = undoTo != null && applied.canMoveTo(undoTo);
         undoButton.setVisible(canUndo);
         undoButton.setManaged(canUndo);
         undoButton.setOnAction(event -> {
-            try {
-                demo.setStatus(order.id(), previous);
-                selectedId = order.id();
-            } catch (DemoException ignored) {
-                // The rules changed under us; the next render shows the real status.
-            }
+            change(order, applied, undoTo, null, false, null);
             hideNotice();
-            render();
         });
-
         notice.setVisible(true);
         notice.setManaged(true);
         if (noticeTimer != null) {
@@ -549,7 +800,7 @@ public final class OrdersView extends BorderPane {
         notice.setManaged(false);
     }
 
-    /** A short confirmation with no Undo, used by the reprint action. */
+    /** A short confirmation with no Undo, used by pay, refund, announce and reprint. */
     private void notifyUser(String message) {
         noticeText.setText(message);
         undoButton.setVisible(false);

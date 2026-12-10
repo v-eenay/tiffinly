@@ -9,8 +9,10 @@ import com.progyan.tiffinly.cash.CashSession;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
+import com.progyan.tiffinly.hardware.audio.AnnouncementService;
 import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.orders.OrderService;
+import com.progyan.tiffinly.payments.PaymentService;
 import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
@@ -81,8 +83,9 @@ class StyleContractTest {
         Shell[] shell = new Shell[1];
         onFx(() -> {
             shell[0] = new Shell(new Strings(Locale.ENGLISH), menuService(), cashService(),
-                    mock(OrderService.class), mock(PrintService.class), demoStore(),
-                    settingsService());
+                    mock(OrderService.class), mock(PaymentService.class),
+                    mock(PrintService.class), mock(AnnouncementService.class),
+                    demoStore(), settingsService());
             scene[0] = new Scene(shell[0].node(), 1024, 700);
             scene[0].getStylesheets().add(
                     StyleContractTest.class.getResource("/ui/app.css").toExternalForm());

@@ -4,40 +4,45 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.progyan.tiffinly.hardware.audio.AnnouncementService;
 import com.progyan.tiffinly.hardware.printer.PrintService;
-import com.progyan.tiffinly.menu.MenuItem;
-import com.progyan.tiffinly.ui.demo.DemoOrder;
-import com.progyan.tiffinly.ui.demo.DemoPayment;
-import com.progyan.tiffinly.ui.demo.DemoStatus;
-import com.progyan.tiffinly.ui.demo.DemoStore;
+import com.progyan.tiffinly.orders.Order;
+import com.progyan.tiffinly.orders.OrderLine;
+import com.progyan.tiffinly.orders.OrderService;
+import com.progyan.tiffinly.orders.OrderStatus;
+import com.progyan.tiffinly.orders.PaymentStatus;
+import com.progyan.tiffinly.payments.PaymentException;
+import com.progyan.tiffinly.payments.PaymentMethod;
+import com.progyan.tiffinly.payments.PaymentService;
 import com.progyan.tiffinly.ui.i18n.Strings;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.Clock;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-/** Orders on demo state: active orders only, filter and search, and a real status action. */
+/** Orders on the saved orders: list, filter, search, pay, refund, announce and reprint. */
 class OrdersViewTest {
 
-    private static final MenuItem MOMO = new MenuItem("i1", "c1", "Veg Momo", 8000, 0, true, false);
+    private static final LocalDate DAY = LocalDate.of(2026, 12, 10);
 
     @BeforeAll
     static void startToolkit() throws Exception {
@@ -53,70 +58,150 @@ class OrdersViewTest {
 
     @Test
     void listsActiveOrdersAndFiltersAndSearches() throws Exception {
-        DemoStore demo = store();
-        DemoOrder pending = save(demo, DemoPayment.CASH);
-        DemoOrder ready = save(demo, DemoPayment.CASH);
-        demo.setStatus(ready.id(), DemoStatus.READY);
-        DemoOrder cancelled = save(demo, DemoPayment.CASH);
-        demo.setStatus(cancelled.id(), DemoStatus.CANCELLED);
+        Order first = order("o1", 1, OrderStatus.PENDING, PaymentStatus.PAID);
+        Order second = order("o2", 2, OrderStatus.READY, PaymentStatus.UNPAID);
+        Order third = order("o3", 3, OrderStatus.PENDING, PaymentStatus.PAID);
+        OrderService orders = mock(OrderService.class);
+        when(orders.activeOrders()).thenReturn(List.of(first, second, third));
 
-        OrdersView view = open(demo);
+        OrdersView view = open(orders, mock(PaymentService.class));
 
+        awaitFx("the active orders load", () -> table(view).getItems().size() == 3);
         onFx(() -> {
-            assertEquals(2, table(view).getItems().size(), "completed states are not active orders");
-            assertEquals("002", ((DemoOrder) table(view).getItems().getFirst()).tokenLabel(),
+            assertEquals("003", tokenOf(table(view).getItems().getFirst()),
                     "newest order first");
+            assertEquals(3, contextActive(view), "the context line counts the rows");
         });
 
         onFx(() -> filter(view, 3).fire());
         onFx(() -> {
             assertEquals(1, table(view).getItems().size(), "the Ready filter keeps ready orders");
-            assertEquals(ready.id(), ((DemoOrder) table(view).getItems().getFirst()).id());
+            assertEquals("o2", ((Order) table(view).getItems().getFirst()).id());
         });
 
         onFx(() -> filter(view, 0).fire());
-        onFx(() -> search(view).setText(pending.orderNo()));
-        onFx(() -> {
-            assertEquals(1, table(view).getItems().size(), "the order-number search narrows the list");
-            assertEquals(pending.id(), ((DemoOrder) table(view).getItems().getFirst()).id());
-        });
+        onFx(() -> search(view).setText(first.orderNo()));
+        onFx(() -> assertEquals(1, table(view).getItems().size(),
+                "the order-number search narrows the list"));
 
-        onFx(() -> search(view).setText(pending.tokenLabel()));
-        onFx(() -> assertEquals(1, table(view).getItems().size(), "the token search works too"));
+        onFx(() -> search(view).setText("002"));
+        onFx(() -> {
+            assertEquals(1, table(view).getItems().size(), "the token search works too");
+            assertEquals("o2", ((Order) table(view).getItems().getFirst()).id());
+        });
     }
 
     @Test
-    void marksAnOrderReadyFromTheActionBarAndFollowsStoreChanges() throws Exception {
-        DemoStore demo = store();
-        DemoOrder order = save(demo, DemoPayment.CASH);
-        OrdersView view = open(demo);
+    void payMovesAnUnpaidOrderThroughThePaymentService() throws Exception {
+        Order unpaid = order("o1", 1, OrderStatus.PENDING, PaymentStatus.UNPAID);
+        Order paid = order("o1", 1, OrderStatus.PENDING, PaymentStatus.PAID);
+        OrderService orders = mock(OrderService.class);
+        when(orders.activeOrders()).thenReturn(List.of(unpaid));
+        PaymentService payments = mock(PaymentService.class);
 
+        OrdersView view = open(orders, payments);
+        awaitFx("the unpaid order loads", () -> table(view).getItems().size() == 1);
         onFx(() -> {
             table(view).getSelectionModel().select(0);
-            Button ready = (Button) view.lookup(".mark-ready");
-            assertFalse(ready.isDisabled(), "a pending order can be marked ready");
-            assertTrue(((Button) view.lookup(".complete-order")).isDisabled(),
-                    "only a ready order can be completed");
-            ready.fire();
+            assertFalse(((Button) view.lookup(".pay-order")).isDisabled(),
+                    "an unpaid order can be paid");
+            assertTrue(((Button) view.lookup(".refund-order")).isDisabled(),
+                    "an unpaid order cannot be refunded");
+            view.pay((Order) table(view).getItems().getFirst(),
+                    PaymentMethod.FONEPAY, "tx-42");
         });
 
-        onFx(() -> assertEquals(DemoStatus.READY,
-                demo.order(order.id()).orElseThrow().status()));
+        verify(payments, timeout(2000)).pay("o1", PaymentMethod.FONEPAY, "tx-42");
 
-        save(demo, DemoPayment.CASH);
-        awaitFx("second order appears through the store listener",
-                () -> table(view).getItems().size() == 2);
+        when(orders.activeOrders()).thenReturn(List.of(paid));
+        onFx(view::refresh);
+        awaitFx("the row shows the paid state", () -> {
+            Order row = (Order) table(view).getItems().getFirst();
+            return row.paymentStatus() == PaymentStatus.PAID;
+        });
+        onFx(() -> {
+            assertTrue(((Button) view.lookup(".pay-order")).isDisabled(),
+                    "a paid order has no Pay action");
+            assertFalse(((Button) view.lookup(".refund-order")).isDisabled(),
+                    "a paid order can be refunded");
+        });
+    }
+
+    @Test
+    void refundPassesTheReasonAndExplainsAMissingSession() throws Exception {
+        Order paid = order("o1", 1, OrderStatus.READY, PaymentStatus.PAID);
+        OrderService orders = mock(OrderService.class);
+        when(orders.activeOrders()).thenReturn(List.of(paid));
+        PaymentService payments = mock(PaymentService.class);
+        when(payments.refund(anyString(), anyString())).thenThrow(
+                new PaymentException(PaymentException.Reason.SESSION_REQUIRED));
+
+        OrdersView view = open(orders, payments);
+        awaitFx("the paid order loads", () -> table(view).getItems().size() == 1);
+        onFx(() -> view.refund((Order) table(view).getItems().getFirst(), "wrong item"));
+
+        verify(payments, timeout(2000)).refund("o1", "wrong item");
+        awaitFx("the session error shows", () ->
+                noticeText(view).contains("Open the cash session first."));
+    }
+
+    @Test
+    void announceQueuesTheTokenOfAReadyOrderOnly() throws Exception {
+        Order pending = order("o1", 1, OrderStatus.PENDING, PaymentStatus.PAID);
+        Order ready = order("o2", 2, OrderStatus.READY, PaymentStatus.PAID);
+        OrderService orders = mock(OrderService.class);
+        when(orders.activeOrders()).thenReturn(List.of(pending, ready));
+        AnnouncementService announcements = mock(AnnouncementService.class);
+
+        OrdersView view = open(orders, mock(PaymentService.class), announcements);
+        awaitFx("both orders load", () -> table(view).getItems().size() == 2);
+        onFx(() -> {
+            table(view).getSelectionModel().select(0);
+            assertEquals("002", tokenOf(table(view).getSelectionModel().getSelectedItem()));
+            Button announce = (Button) view.lookup(".announce-order");
+            assertFalse(announce.isDisabled(), "a ready order can be announced");
+            announce.fire();
+        });
+        verify(announcements, timeout(2000)).announce(2);
+
+        onFx(() -> {
+            table(view).getSelectionModel().select(1);
+            assertTrue(((Button) view.lookup(".announce-order")).isDisabled(),
+                    "a pending order is not announced");
+        });
+        verify(announcements, never()).repeat();
+    }
+
+    @Test
+    void markReadyUsesOneGuardedChange() throws Exception {
+        Order pending = order("o1", 1, OrderStatus.PENDING, PaymentStatus.PAID);
+        OrderService orders = mock(OrderService.class);
+        when(orders.activeOrders()).thenReturn(List.of(pending));
+
+        OrdersView view = open(orders, mock(PaymentService.class));
+        awaitFx("the pending order loads", () -> table(view).getItems().size() == 1);
+        onFx(() -> {
+            table(view).getSelectionModel().select(0);
+            ((Button) view.lookup(".mark-ready")).fire();
+        });
+
+        verify(orders, timeout(2000)).changeStatus("o1", OrderStatus.PENDING,
+                OrderStatus.READY, null, false);
+        awaitFx("the ready notice shows", () -> noticeText(view).contains("Order 001 is ready."));
     }
 
     @Test
     void theEmptyStateExplainsTheNextStepAndTheFilteredStateSaysWhy() throws Exception {
-        DemoStore demo = store();
-        OrdersView view = open(demo);
+        OrderService orders = mock(OrderService.class);
+        when(orders.activeOrders()).thenReturn(List.of());
+        OrdersView view = open(orders, mock(PaymentService.class));
 
-        onFx(() -> assertEquals("No active orders", emptyText(view)));
+        awaitFx("the empty state shows", () -> emptyText(view).equals("No active orders"));
 
-        DemoOrder order = save(demo, DemoPayment.CASH);
-        demo.setStatus(order.id(), DemoStatus.READY);
+        Order ready = order("o1", 1, OrderStatus.READY, PaymentStatus.PAID);
+        when(orders.activeOrders()).thenReturn(List.of(ready));
+        onFx(view::refresh);
+        awaitFx("the ready order loads", () -> table(view).getItems().size() == 1);
         onFx(() -> filter(view, 1).fire());
 
         onFx(() -> assertEquals("No matches", emptyText(view),
@@ -128,12 +213,14 @@ class OrdersViewTest {
         PrintService printService = mock(PrintService.class);
         when(printService.hasFailures()).thenReturn(true);
         when(printService.failedOrderCount()).thenReturn(2);
+        OrderService orders = mock(OrderService.class);
+        when(orders.activeOrders()).thenReturn(List.of());
 
-        OrdersView view = open(store(), printService);
+        OrdersView view = open(orders, mock(PaymentService.class), printService,
+                mock(AnnouncementService.class));
 
         onFx(() -> {
-            javafx.scene.control.Label banner =
-                    (javafx.scene.control.Label) view.lookup(".print-banner");
+            Label banner = (Label) view.lookup(".print-banner");
             assertTrue(banner.isVisible(), "the failure banner stays on screen");
             assertTrue(banner.getText().contains("2"), banner.getText());
         });
@@ -142,9 +229,13 @@ class OrdersViewTest {
     @Test
     void reprintQueuesAJobForTheSelectedOrder() throws Exception {
         PrintService printService = mock(PrintService.class);
-        DemoStore demo = store();
-        DemoOrder order = save(demo, DemoPayment.CASH);
-        OrdersView view = open(demo, printService);
+        Order order = order("o1", 1, OrderStatus.READY, PaymentStatus.PAID);
+        OrderService orders = mock(OrderService.class);
+        when(orders.activeOrders()).thenReturn(List.of(order));
+
+        OrdersView view = open(orders, mock(PaymentService.class), printService,
+                mock(AnnouncementService.class));
+        awaitFx("the order loads", () -> table(view).getItems().size() == 1);
 
         onFx(() -> {
             table(view).getSelectionModel().select(0);
@@ -153,37 +244,56 @@ class OrdersViewTest {
             reprint.fire();
         });
 
-        verify(printService, timeout(2000)).reprint(order.id());
+        verify(printService, timeout(2000)).reprint("o1");
+    }
+
+    // --- fixtures -------------------------------------------------------------
+
+    /** An active order with one line; the total is the line total. */
+    static Order order(String id, int token, OrderStatus status, PaymentStatus payment) {
+        long total = 8000L * token;
+        return new Order(id, DAY, token, "ORD-20261210-%05d".formatted(token), status, payment,
+                total, null, "session-1", "2026-12-10T09:00:00+05:45",
+                "2026-12-10T09:00:00+05:45", null, null, null,
+                List.of(new OrderLine(id + "-l1", "i1", "Veg Momo", 8000, token, total)));
+    }
+
+    static String tokenOf(Object order) {
+        return "%03d".formatted(((Order) order).tokenNo());
     }
 
     private static String emptyText(OrdersView view) {
         javafx.scene.layout.VBox box =
                 (javafx.scene.layout.VBox) table(view).getPlaceholder();
-        return ((javafx.scene.control.Label) box.lookup(".empty-title")).getText();
+        return ((Label) box.lookup(".empty-title")).getText();
     }
 
-    // --- harness --------------------------------------------------------------
-
-    private static DemoStore store() throws IOException {
-        Path dir = Files.createDirectories(
-                Path.of("target", "orders-test", UUID.randomUUID().toString()));
-        return new DemoStore(dir.resolve("demo-state.tsv"), Clock.systemDefaultZone());
+    private static String noticeText(OrdersView view) {
+        return ((Label) view.lookup(".notice-text")).getText();
     }
 
-    private static DemoOrder save(DemoStore demo, DemoPayment payment) {
-        demo.adjust(MOMO, 1);
-        return demo.save("session-1", payment);
+    private static int contextActive(OrdersView view) {
+        Supplier<String> text = () -> ((Label) view.lookup(".view-subtitle")).getText();
+        String value = text.get();
+        return Integer.parseInt(value.replaceAll("\\D+", ""));
     }
 
-    private OrdersView open(DemoStore demo) throws Exception {
-        return open(demo, mock(PrintService.class));
+    private OrdersView open(OrderService orders, PaymentService payments) throws Exception {
+        return open(orders, payments, mock(PrintService.class), mock(AnnouncementService.class));
     }
 
-    private OrdersView open(DemoStore demo, PrintService printService) throws Exception {
+    private OrdersView open(OrderService orders, PaymentService payments,
+                            AnnouncementService announcements) throws Exception {
+        return open(orders, payments, mock(PrintService.class), announcements);
+    }
+
+    private OrdersView open(OrderService orders, PaymentService payments,
+                            PrintService printService, AnnouncementService announcements)
+            throws Exception {
         OrdersView[] holder = new OrdersView[1];
         onFx(() -> {
-            OrdersView view = new OrdersView(new Strings(Locale.ENGLISH), demo, printService,
-                    () -> {});
+            OrdersView view = new OrdersView(new Strings(Locale.ENGLISH), orders, payments,
+                    printService, announcements, PaymentMethod.CASH, () -> {});
             Scene scene = new Scene(view, 1024, 700);
             scene.getStylesheets().add(
                     OrdersViewTest.class.getResource("/ui/app.css").toExternalForm());
@@ -194,8 +304,9 @@ class OrdersViewTest {
         return holder[0];
     }
 
-    private static TableView<?> table(OrdersView view) {
-        return (TableView<?>) view.lookup(".orders-table");
+    @SuppressWarnings("unchecked")
+    private static TableView<Order> table(OrdersView view) {
+        return (TableView<Order>) view.lookup(".orders-table");
     }
 
     private static TextField search(OrdersView view) {

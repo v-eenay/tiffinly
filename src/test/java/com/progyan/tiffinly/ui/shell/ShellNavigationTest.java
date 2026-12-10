@@ -4,12 +4,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.progyan.tiffinly.cash.CashService;
+import com.progyan.tiffinly.hardware.audio.AnnouncementService;
 import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.orders.OrderService;
+import com.progyan.tiffinly.payments.PaymentService;
 import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
@@ -141,7 +143,9 @@ class ShellNavigationTest {
 
     private static Shell shellWithScene(Strings strings, MenuService menu) {
         Shell shell = new Shell(strings, menu, mock(CashService.class),
-                mock(OrderService.class), mock(PrintService.class), demoStore(), settingsService());
+                mock(OrderService.class), mock(PaymentService.class),
+                mock(PrintService.class), mock(AnnouncementService.class),
+                demoStore(), settingsService());
         Scene scene = new Scene(shell.node(), 1024, 700);
         scene.getStylesheets().add(
                 ShellNavigationTest.class.getResource("/ui/app.css").toExternalForm());
