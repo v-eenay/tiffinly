@@ -66,6 +66,7 @@ class SettingsServiceTest {
         assertThat(current.printAuto()).isTrue();
         assertThat(current.announceAuto()).isTrue();
         assertThat(current.displayMaxTokens()).isEqualTo(12);
+        assertThat(current.displayScreenIndex()).isEqualTo(1);
         assertThat(current.backupDir()).endsWith("backups");
         assertThat(current.backupKeep()).isEqualTo(30);
         assertThat(service.language()).isEqualTo("en");
@@ -82,13 +83,15 @@ class SettingsServiceTest {
                 false,
                 false,
                 8,
+                2,
                 "D:/backups/tiffinly",
                 14));
 
         assertThat(saved.businessName()).isEqualTo("Canteen Two");
         assertThat(saved.receiptFooter()).isEqualTo("Thank you");
+        assertThat(saved.displayScreenIndex()).isEqualTo(2);
         assertThat(fresh().current()).isEqualTo(saved);
-        assertThat(count()).isEqualTo(10);
+        assertThat(count()).isEqualTo(11);
     }
 
     @Test
@@ -98,15 +101,29 @@ class SettingsServiceTest {
 
         assertThat(reasonOf(() -> service.save(new SettingsSnapshot(
                 "  ", good.businessDayCutoff(), good.receiptMode(), "", good.defaultPaymentMode(),
-                true, true, 12, "backups", 30)))).isEqualTo(SettingsException.Reason.NAME_REQUIRED);
+                true, true, 12, 1, "backups", 30))))
+                .isEqualTo(SettingsException.Reason.NAME_REQUIRED);
         assertThat(reasonOf(() -> service.save(new SettingsSnapshot(
                 "Canteen", good.businessDayCutoff(), good.receiptMode(), "", good.defaultPaymentMode(),
-                true, true, 0, "backups", 30)))).isEqualTo(SettingsException.Reason.TOKENS_INVALID);
+                true, true, 0, 1, "backups", 30))))
+                .isEqualTo(SettingsException.Reason.TOKENS_INVALID);
         assertThat(reasonOf(() -> service.save(new SettingsSnapshot(
                 "Canteen", good.businessDayCutoff(), good.receiptMode(), "", good.defaultPaymentMode(),
-                true, true, 12, "backups", 0)))).isEqualTo(SettingsException.Reason.KEEP_INVALID);
+                true, true, 12, 1, "backups", 0))))
+                .isEqualTo(SettingsException.Reason.KEEP_INVALID);
 
         assertThat(count()).isZero();
+    }
+
+    @Test
+    void keepsTheScreenIndexInRange() {
+        SettingsSnapshot good = fresh().current();
+
+        SettingsSnapshot saved = fresh().save(new SettingsSnapshot(
+                "Canteen", good.businessDayCutoff(), good.receiptMode(), "",
+                good.defaultPaymentMode(), true, true, 12, 99, "backups", 30));
+
+        assertThat(saved.displayScreenIndex()).isEqualTo(1);
     }
 
     @Test

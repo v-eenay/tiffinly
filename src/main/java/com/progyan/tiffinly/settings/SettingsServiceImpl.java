@@ -30,6 +30,7 @@ public class SettingsServiceImpl implements SettingsService {
     static final String PRINT_AUTO = "print_auto";
     static final String ANNOUNCE_AUTO = "announce_auto";
     static final String DISPLAY_MAX_TOKENS = "display_max_tokens";
+    static final String DISPLAY_SCREEN_INDEX = "display_screen_index";
     static final String BACKUP_DIR = "backup_dir";
     static final String BACKUP_KEEP = "backup_keep";
     static final String LANGUAGE = "language";
@@ -37,6 +38,7 @@ public class SettingsServiceImpl implements SettingsService {
 
     private static final String DEFAULT_BUSINESS_NAME = "Tiffinly Canteen";
     private static final int DEFAULT_DISPLAY_TOKENS = 12;
+    private static final int DEFAULT_DISPLAY_SCREEN = 1;
     private static final int DEFAULT_BACKUP_KEEP = 30;
     private static final String DEFAULT_LANGUAGE = "en";
     private static final List<String> LANGUAGES = List.of("en", "ne");
@@ -93,6 +95,9 @@ public class SettingsServiceImpl implements SettingsService {
                 ? defaultBackupDir()
                 : next.backupDir().trim();
 
+        int screen = next.displayScreenIndex() < 0 || next.displayScreenIndex() > 8
+                ? DEFAULT_DISPLAY_SCREEN
+                : next.displayScreenIndex();
         SettingsSnapshot saved = new SettingsSnapshot(
                 name,
                 next.businessDayCutoff(),
@@ -102,6 +107,7 @@ public class SettingsServiceImpl implements SettingsService {
                 next.printAuto(),
                 next.announceAuto(),
                 next.displayMaxTokens(),
+                screen,
                 backupDir,
                 next.backupKeep());
         write(BUSINESS_NAME, saved.businessName());
@@ -112,6 +118,7 @@ public class SettingsServiceImpl implements SettingsService {
         write(PRINT_AUTO, Boolean.toString(saved.printAuto()));
         write(ANNOUNCE_AUTO, Boolean.toString(saved.announceAuto()));
         write(DISPLAY_MAX_TOKENS, Integer.toString(saved.displayMaxTokens()));
+        write(DISPLAY_SCREEN_INDEX, Integer.toString(saved.displayScreenIndex()));
         write(BACKUP_DIR, saved.backupDir());
         write(BACKUP_KEEP, Integer.toString(saved.backupKeep()));
         current = saved;
@@ -155,6 +162,7 @@ public class SettingsServiceImpl implements SettingsService {
                 flag(values.get(PRINT_AUTO), true),
                 flag(values.get(ANNOUNCE_AUTO), true),
                 number(values.get(DISPLAY_MAX_TOKENS), DEFAULT_DISPLAY_TOKENS, 1, 30),
+                number(values.get(DISPLAY_SCREEN_INDEX), DEFAULT_DISPLAY_SCREEN, 0, 8),
                 text(values, BACKUP_DIR, defaultBackupDir()),
                 number(values.get(BACKUP_KEEP), DEFAULT_BACKUP_KEEP, 1, 365));
     }
@@ -208,7 +216,7 @@ public class SettingsServiceImpl implements SettingsService {
     /** For tests and dependent wiring that need the package-private keys. */
     static List<String> keys() {
         return List.of(BUSINESS_NAME, CUTOFF, RECEIPT_MODE, RECEIPT_FOOTER, DEFAULT_PAYMENT,
-                PRINT_AUTO, ANNOUNCE_AUTO, DISPLAY_MAX_TOKENS, BACKUP_DIR, BACKUP_KEEP, LANGUAGE,
-                REDUCE_MOTION);
+                PRINT_AUTO, ANNOUNCE_AUTO, DISPLAY_MAX_TOKENS, DISPLAY_SCREEN_INDEX, BACKUP_DIR,
+                BACKUP_KEEP, LANGUAGE, REDUCE_MOTION);
     }
 }

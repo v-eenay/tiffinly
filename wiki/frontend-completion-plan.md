@@ -205,6 +205,19 @@ order and shows the banner; search finds by token and order number after a resta
 - Exit test: a backup while orders are written restores the same data; unwritable
   folder and corrupt backup show short errors; retention keeps the configured count
   and never deletes unrelated files; every button now performs its action.
+- **Part done 2026-12-10.** `backup/BackupService` writes `VACUUM INTO` snapshots
+  named `tiffinly-<auto|manual|safety>-YYYYMMDD-HHmmss.db`, adds `-2` on a second
+  collision, and prunes only `auto` files after a new automatic snapshot. One
+  automatic snapshot runs at each start, off the FX thread. A restore checks the
+  candidate (integrity check, our tables, schema not newer), writes a safety
+  snapshot, stages the copy and is installed before the pool opens at the next
+  start; the old file and its sidecars move to one `before-restore` name. Settings
+  now has Backup now, Restore, Test announcement and Test display, a monitor choice
+  with a missing-screen warning, and the printer failure reason; the demo reset and
+  every "not built" note are gone. Still open: restore of a corrupt live database at
+  startup, and the automatic snapshot on session close and exit. Unverified: no real
+  printer, speaker or second monitor was tried, and the FileChooser dialogs were not
+  driven in a test.
 
 ### P9. Remove the demo layer and finish the cross-cutting states
 

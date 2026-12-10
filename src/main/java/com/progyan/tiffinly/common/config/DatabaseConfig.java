@@ -1,5 +1,6 @@
 package com.progyan.tiffinly.common.config;
 
+import com.progyan.tiffinly.backup.BackupFiles;
 import com.zaxxer.hikari.HikariDataSource;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -20,6 +21,8 @@ public class DatabaseConfig {
 
     @Bean(destroyMethod = "close")
     HikariDataSource dataSource(AppSettings settings) {
+        // A staged restore replaces the file before the first connection opens.
+        BackupFiles.applyPendingRestore(settings.resolvedDataDir(), settings.databaseFile());
         return SqliteDataSources.create(settings.databaseFile(), settings.poolSize());
     }
 

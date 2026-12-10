@@ -18,7 +18,6 @@ import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.settings.SettingsSnapshot;
 import com.progyan.tiffinly.ui.board.ReadyBoardState;
-import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.shell.Shell;
 import com.progyan.tiffinly.ui.shell.ViewId;
@@ -61,7 +60,7 @@ class StyleContractTest {
             "2026-12-08T09:15:00+05:45", "u1", 100000, null, null, null, null, null, null);
     private static final SettingsSnapshot SETTINGS = new SettingsSnapshot(
             "Tiffinly Canteen", LocalTime.of(3, 30), ReceiptMode.DETAILED, "Thank you",
-            PaymentMode.CASH, true, false, 12, "D:/backups", 30);
+            PaymentMode.CASH, true, false, 12, 1, "D:/backups", 30);
 
     private static final List<String> TOGGLE_FAMILIES = List.of(
             "category-button", "filter-button", "pay-button", "nav-button", "lang-button");
@@ -87,7 +86,8 @@ class StyleContractTest {
                     mock(OrderService.class), mock(PaymentService.class),
                     com.progyan.tiffinly.reports.ReportFixtures.service(),
                     mock(PrintService.class), mock(AnnouncementService.class),
-                    new ReadyBoardState(), demoStore(), settingsService());
+                    new ReadyBoardState(),
+                    mock(com.progyan.tiffinly.backup.BackupService.class), settingsService());
             scene[0] = new Scene(shell[0].node(), 1024, 700);
             scene[0].getStylesheets().add(
                     StyleContractTest.class.getResource("/ui/app.css").toExternalForm());
@@ -163,12 +163,6 @@ class StyleContractTest {
         SettingsService settings = mock(SettingsService.class);
         when(settings.current()).thenReturn(SETTINGS);
         return settings;
-    }
-
-    private static DemoStore demoStore() throws Exception {
-        Path dir = Files.createDirectories(
-                Path.of("target", "style-contract", UUID.randomUUID().toString()));
-        return new DemoStore(dir.resolve("demo-state.tsv"), Clock.systemDefaultZone());
     }
 
     private static void onFx(ThrowingRunnable action) throws Exception {

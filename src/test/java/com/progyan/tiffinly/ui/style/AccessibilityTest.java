@@ -19,11 +19,7 @@ import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.settings.SettingsSnapshot;
-import com.progyan.tiffinly.ui.demo.DemoOrder;
-import com.progyan.tiffinly.ui.demo.DemoPayment;
-import com.progyan.tiffinly.ui.demo.DemoStatus;
 import com.progyan.tiffinly.ui.board.ReadyBoardState;
-import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.shell.Shell;
 import com.progyan.tiffinly.ui.shell.ViewId;
@@ -65,7 +61,7 @@ class AccessibilityTest {
             new MenuItem("i2", "c1", "Masala Tea", 3000, 1, true, false);
     private static final SettingsSnapshot SETTINGS = new SettingsSnapshot(
             "Tiffinly Canteen", LocalTime.MIDNIGHT, ReceiptMode.DETAILED, "Thank you",
-            PaymentMode.CASH, true, false, 12, "D:/backups", 30);
+            PaymentMode.CASH, true, false, 12, 1, "D:/backups", 30);
 
     @BeforeAll
     static void startToolkit() throws Exception {
@@ -271,16 +267,12 @@ class AccessibilityTest {
         Scene[] scene = new Scene[1];
         onFx(() -> {
             Fonts.load();
-            DemoStore demo = demoStore();
-            demo.adjust(MOMO, 1);
-            DemoOrder order = demo.save("s1", DemoPayment.CASH);
-            demo.setStatus(order.id(), DemoStatus.READY);
-            demo.adjust(MOMO, 1);
             shell[0] = new Shell(new Strings(Locale.ENGLISH), menuService(), cashService(),
                     mock(OrderService.class), mock(PaymentService.class),
                     com.progyan.tiffinly.reports.ReportFixtures.service(),
                     mock(PrintService.class), mock(AnnouncementService.class),
-                    new ReadyBoardState(), demo, settingsService());
+                    new ReadyBoardState(),
+                    mock(com.progyan.tiffinly.backup.BackupService.class), settingsService());
             scene[0] = new Scene(shell[0].node(), 1024, 700);
             scene[0].getStylesheets().add(
                     AccessibilityTest.class.getResource("/ui/app.css").toExternalForm());
@@ -311,12 +303,6 @@ class AccessibilityTest {
         when(settings.current()).thenReturn(SETTINGS);
         when(settings.reduceMotion()).thenReturn(false);
         return settings;
-    }
-
-    private static DemoStore demoStore() throws Exception {
-        Path dir = Files.createDirectories(
-                Path.of("target", "accessibility-test", UUID.randomUUID().toString()));
-        return new DemoStore(dir.resolve("demo-state.tsv"), Clock.systemDefaultZone());
     }
 
     private record Holder(Shell shell, Scene scene) {

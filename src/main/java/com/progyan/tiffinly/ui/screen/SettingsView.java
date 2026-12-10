@@ -1,5 +1,9 @@
 package com.progyan.tiffinly.ui.screen;
 
+import com.progyan.tiffinly.backup.BackupException;
+import com.progyan.tiffinly.backup.BackupService;
+import com.progyan.tiffinly.hardware.audio.AnnouncementService;
+import com.progyan.tiffinly.hardware.audio.AudioException;
 import com.progyan.tiffinly.hardware.printer.PrinterException;
 import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.settings.PaymentMode;
@@ -8,19 +12,24 @@ import com.progyan.tiffinly.settings.SettingsException;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.settings.SettingsSnapshot;
 import com.progyan.tiffinly.ui.component.Dialogs;
-import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.icons.Icon;
 import com.progyan.tiffinly.ui.icons.Lucide;
 import com.progyan.tiffinly.ui.motion.Motion;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
@@ -40,23 +49,25 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
-import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
+import javafx.stage.Screen;
+import javafx.util.Duration;
 import javafx.util.StringConverter;
 
 /**
  * Settings: the branch settings stored in the {@code settings} table, the language
- * mirror, the customer-display control and the demo-data reset.
+ * mirror, the customer board screen, and the device tests.
  *
  * <p>Values load from the service's in-memory snapshot, so opening the screen never
- * reads SQLite on the FX thread; saving runs off it. The test print uses the printer
- * worker's gateway; backup, restore, announcement and display actions stay visible
- * but disabled until their features exist.
+ * reads SQLite on the FX thread; saving, backups and device tests run off it. A
+ * backup writes a snapshot and reports where it went. A restore checks the chosen
+ * file, keeps a safety copy and finishes at the next start, so no live database is
+ * replaced under a running order.
  */
 public final class SettingsView extends BorderPane {
 
@@ -65,7 +76,8 @@ public final class SettingsView extends BorderPane {
     private final Strings strings;
     private final SettingsService settings;
     private final PrintService printService;
-    private final DemoStore demo;
+    private final AnnouncementService announcements;
+    private final BackupService backups;
     private final Runnable openBoard;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
@@ -83,11 +95,19 @@ public final class SettingsView extends BorderPane {
     private final CheckBox announceAuto = new CheckBox();
     private final CheckBox reduceMotion = new CheckBox();
     private final Spinner<Integer> displayTokens = new Spinner<>(1, 30, 12);
+    private final ChoiceBox<Integer> boardScreen = new ChoiceBox<>();
+    private final Label displayWarning = new Label();
     private final TextField backupDir = new TextField();
     private final Spinner<Integer> backupKeep = new Spinner<>(1, 365, 30);
     private final ToggleGroup languageGroup = new ToggleGroup();
+    private final Label printerFailures = new Label();
     private final Label status = new Label();
     private final Button saveButton = new Button();
+    private final Button backupButton = new Button();
+    private final Button restoreButton = new Button();
+    private final Button testPrintButton = new Button();
+    private final Button testAnnounceButton = new Button();
+    private final Button testDisplayButton = new Button();
     private final BooleanProperty saving = new SimpleBooleanProperty(false);
 
     private final ScrollPane formScroll = new ScrollPane();
@@ -98,16 +118,20 @@ public final class SettingsView extends BorderPane {
     private VBox displayPane;
     private VBox backupPane;
     private VBox shortcutsPane;
-    private VBox demoPane;
     private HBox actionBar;
     private boolean twoColumn;
 
+    private int failedPrints;
+    private String failureReason = "";
+
     public SettingsView(Strings strings, SettingsService settings, PrintService printService,
-                        DemoStore demo, Runnable openBoard) {
+                        AnnouncementService announcements, BackupService backups,
+                        Runnable openBoard) {
         this.strings = strings;
         this.settings = settings;
         this.printService = printService;
-        this.demo = demo;
+        this.announcements = announcements;
+        this.backups = backups;
         this.openBoard = openBoard;
 
         businessName.setId("business-name");
@@ -115,8 +139,11 @@ public final class SettingsView extends BorderPane {
         cutoff.setId("day-cutoff");
         receiptFooter.setId("receipt-footer");
         displayTokens.setId("display-tokens");
+        boardScreen.setId("board-screen");
+        displayWarning.setId("display-warning");
         backupDir.setId("backup-dir");
         backupKeep.setId("backup-keep");
+        printerFailures.setId("printer-failures");
         status.setId("settings-status");
 
         businessName.setMaxWidth(380);
@@ -126,6 +153,7 @@ public final class SettingsView extends BorderPane {
         defaultPayment.setMaxWidth(260);
         receiptMode.accessibleTextProperty().bind(strings.bind("settings.receiptMode"));
         defaultPayment.accessibleTextProperty().bind(strings.bind("settings.defaultPayment"));
+        boardScreen.accessibleTextProperty().bind(strings.bind("settings.boardScreen"));
         backupDir.setMaxWidth(460);
         backupKeep.setMaxWidth(120);
 
@@ -142,6 +170,8 @@ public final class SettingsView extends BorderPane {
         strings.localeProperty().addListener((observable, previous, current) -> {
             syncLanguage();
             refreshChoiceTexts();
+            refreshScreens();
+            renderPrinterFailures();
         });
 
         // Reduced motion applies at once, then stores in the background, like language.
@@ -149,6 +179,12 @@ public final class SettingsView extends BorderPane {
             Motion.setReduced(chosen);
             worker.submit(() -> settings.saveReduceMotion(chosen));
         });
+
+        // The print service has no callback, so a cheap poll keeps its warning honest.
+        Timeline poll = new Timeline(new KeyFrame(Duration.seconds(2), event -> readPrinterState()));
+        poll.setCycleCount(Timeline.INDEFINITE);
+        poll.play();
+        readPrinterState();
     }
 
     private void apply(SettingsSnapshot snapshot) {
@@ -164,9 +200,11 @@ public final class SettingsView extends BorderPane {
         reduceMotion.setSelected(settings.reduceMotion());
         Motion.setReduced(settings.reduceMotion());
         displayTokens.getValueFactory().setValue(snapshot.displayMaxTokens());
+        boardScreen.setValue(snapshot.displayScreenIndex());
         backupDir.setText(snapshot.backupDir());
         backupKeep.getValueFactory().setValue(snapshot.backupKeep());
         refreshChoiceTexts();
+        refreshScreens();
     }
 
     private Node header() {
@@ -184,7 +222,6 @@ public final class SettingsView extends BorderPane {
         displayPane = displaySection();
         backupPane = backupSection();
         shortcutsPane = shortcutsSection();
-        demoPane = demoSection();
     }
 
     private Node form() {
@@ -204,7 +241,7 @@ public final class SettingsView extends BorderPane {
         twoColumn = next;
         double contentWidth = twoColumn ? 1360 : 660;
         for (VBox section : List.of(languagePane, businessPane, paymentsPane,
-                displayPane, backupPane, shortcutsPane, demoPane)) {
+                displayPane, backupPane, shortcutsPane)) {
             section.setMaxWidth(twoColumn ? Double.MAX_VALUE : contentWidth);
         }
 
@@ -224,11 +261,10 @@ public final class SettingsView extends BorderPane {
             grid.add(paymentsPane, 0, 2);
             grid.add(backupPane, 1, 2);
             grid.add(shortcutsPane, 0, 3);
-            grid.add(demoPane, 1, 3);
             formContent.getChildren().add(grid);
         } else {
             formContent.getChildren().addAll(languagePane, businessPane, paymentsPane,
-                    displayPane, backupPane, shortcutsPane, demoPane);
+                    displayPane, backupPane, shortcutsPane);
         }
         formContent.setMaxWidth(contentWidth);
         if (actionBar != null) {
@@ -270,16 +306,25 @@ public final class SettingsView extends BorderPane {
     private VBox paymentsSection() {
         printAuto.textProperty().bind(strings.bind("settings.printAuto"));
         announceAuto.textProperty().bind(strings.bind("settings.announceAuto"));
+        printerFailures.getStyleClass().add("error-text");
+        printerFailures.setWrapText(true);
+        printerFailures.setVisible(false);
+        printerFailures.setManaged(false);
         return section("settings.payments",
                 field("settings.defaultPayment", defaultPayment),
                 printAuto,
                 announceAuto,
-                hint("settings.paymentsNote"));
+                hint("settings.paymentsNote"),
+                printerFailures);
     }
 
     private VBox displaySection() {
         displayTokens.setPrefWidth(110);
         displayTokens.setEditable(false);
+        boardScreen.setMaxWidth(320);
+        displayWarning.getStyleClass().add("error-text");
+        displayWarning.setWrapText(true);
+        // Shown or hidden by refreshScreens, which also runs before the section is built.
 
         Button board = new Button();
         board.textProperty().bind(strings.bind("settings.openBoard"));
@@ -290,8 +335,12 @@ public final class SettingsView extends BorderPane {
         HBox row = new HBox(10, field("settings.displayMaxTokens", displayTokens), board);
         row.setAlignment(Pos.BOTTOM_LEFT);
         reduceMotion.textProperty().bind(strings.bind("settings.reduceMotion"));
-        return section("settings.display", row, reduceMotion,
-                hint("settings.reduceMotionNote"), hint("settings.displayNote"));
+        return section("settings.display", row,
+                field("settings.boardScreen", boardScreen),
+                displayWarning,
+                reduceMotion,
+                hint("settings.reduceMotionNote"),
+                hint("settings.displayNote"));
     }
 
     private VBox shortcutsSection() {
@@ -305,32 +354,41 @@ public final class SettingsView extends BorderPane {
         backupKeep.setPrefWidth(110);
         backupKeep.setEditable(false);
 
-        Button testPrint = new Button();
-        testPrint.setId("test-print");
-        testPrint.textProperty().bind(strings.bind("settings.testPrint"));
-        testPrint.getStyleClass().add("button");
-        testPrint.setOnAction(event -> testPrint());
+        backupButton.setId("backup-now");
+        backupButton.textProperty().bind(strings.bind("settings.backupNow"));
+        backupButton.getStyleClass().add("button");
+        backupButton.setOnAction(event -> backupNow());
+
+        restoreButton.setId("restore-backup");
+        restoreButton.textProperty().bind(strings.bind("settings.restore"));
+        restoreButton.getStyleClass().add("button");
+        restoreButton.setOnAction(event -> chooseRestore());
+
+        testPrintButton.setId("test-print");
+        testPrintButton.textProperty().bind(strings.bind("settings.testPrint"));
+        testPrintButton.getStyleClass().add("button");
+        testPrintButton.setOnAction(event -> testPrint());
+
+        testAnnounceButton.setId("test-announce");
+        testAnnounceButton.textProperty().bind(strings.bind("settings.testAnnounce"));
+        testAnnounceButton.getStyleClass().add("button");
+        testAnnounceButton.setOnAction(event -> testAnnouncement());
+
+        testDisplayButton.setId("test-display");
+        testDisplayButton.textProperty().bind(strings.bind("settings.testDisplay"));
+        testDisplayButton.getStyleClass().add("button");
+        testDisplayButton.setOnAction(event -> testDisplay());
 
         HBox buttons = new HBox(8,
-                disabled("settings.backupNow"),
-                disabled("settings.restore"),
-                testPrint,
-                disabled("settings.testAnnounce"),
-                disabled("settings.testDisplay"));
+                backupButton, restoreButton, testPrintButton, testAnnounceButton,
+                testDisplayButton);
         buttons.setAlignment(Pos.CENTER_LEFT);
+
         return section("settings.backup",
                 field("settings.backupDir", backupDir),
                 field("settings.backupKeep", backupKeep),
                 buttons,
-                hint("settings.notBuilt"));
-    }
-
-    private VBox demoSection() {
-        Button reset = new Button();
-        reset.textProperty().bind(strings.bind("settings.resetDemo"));
-        reset.getStyleClass().addAll("action-danger", "reset-demo");
-        reset.setOnAction(event -> askResetDemo());
-        return section("settings.demo", hint("settings.demoNote"), reset);
+                hint("settings.restoreNote"));
     }
 
     private Node actionBar() {
@@ -350,12 +408,43 @@ public final class SettingsView extends BorderPane {
         return actionBar;
     }
 
-    // --- test print -----------------------------------------------------------
+    // --- printer state --------------------------------------------------------
+
+    /** Reads failure state off the FX thread; the label appears only when something failed. */
+    private void readPrinterState() {
+        worker.submit(() -> {
+            int failed = printService.failedOrderCount();
+            String reason = printService.lastFailureReason();
+            Platform.runLater(() -> {
+                failedPrints = failed;
+                failureReason = reason == null ? "" : reason;
+                renderPrinterFailures();
+            });
+        });
+    }
+
+    private void renderPrinterFailures() {
+        boolean show = failedPrints > 0;
+        printerFailures.setVisible(show);
+        printerFailures.setManaged(show);
+        if (!show) {
+            printerFailures.setText("");
+            return;
+        }
+        String text = String.format(strings.text("settings.printerFailed"), failedPrints);
+        if (!failureReason.isBlank()) {
+            text = text + " " + String.format(strings.text("settings.printerReason"),
+                    failureReason);
+        }
+        printerFailures.setText(text);
+    }
+
+    // --- device tests and backups --------------------------------------------
 
     /** The device call runs off the FX thread and reports pass or fail in the status line. */
     private void testPrint() {
         showSaved("settings.testPrinting");
-        worker.submit(() -> {
+        runOnce(testPrintButton, () -> {
             try {
                 printService.testPrint();
                 Platform.runLater(() -> showSaved("settings.testPrintOk"));
@@ -363,6 +452,97 @@ public final class SettingsView extends BorderPane {
                 Platform.runLater(() -> showError("settings.testPrintFailed"));
             }
         });
+    }
+
+    private void testAnnouncement() {
+        showSaved("settings.testAnnouncing");
+        runOnce(testAnnounceButton, () -> {
+            try {
+                announcements.testAnnouncement();
+                Platform.runLater(() -> showSaved("settings.testAnnounceOk"));
+            } catch (AudioException | RuntimeException failure) {
+                Platform.runLater(() -> showError("settings.testAnnounceFailed"));
+            }
+        });
+    }
+
+    private void testDisplay() {
+        openBoard.run();
+        showSaved("settings.testDisplayShown");
+    }
+
+    private void backupNow() {
+        showSaved("settings.backingUp");
+        runOnce(backupButton, () -> {
+            try {
+                Path file = backups.backupNow();
+                Platform.runLater(() -> showSaved("settings.backupOk", file.toString()));
+            } catch (BackupException failure) {
+                Platform.runLater(() -> showError(keyOf(failure.reason())));
+            } catch (RuntimeException failure) {
+                Platform.runLater(() -> showError("settings.backupFailed"));
+            }
+        });
+    }
+
+    private void chooseRestore() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(strings.text("settings.restore.title"));
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("Database backup", "*.db"));
+        Path dir = Path.of(backupDir.getText().trim());
+        if (Files.isDirectory(dir)) {
+            chooser.setInitialDirectory(dir.toFile());
+        }
+        File chosen = chooser.showOpenDialog(getScene() == null ? null : getScene().getWindow());
+        if (chosen == null) {
+            return;
+        }
+        ButtonType restore = new ButtonType(
+                strings.text("settings.restore"), ButtonBar.ButtonData.OK_DONE);
+        ButtonType keep = new ButtonType(
+                strings.text("menu.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert alert = Dialogs.alert(Alert.AlertType.CONFIRMATION,
+                getScene() == null ? null : getScene().getWindow(),
+                strings.text("settings.restore.header"), strings.text("settings.restore.body"));
+        alert.getButtonTypes().setAll(restore, keep);
+        Dialogs.styleButton(alert.getDialogPane(), restore, "action-danger");
+        if (alert.showAndWait().filter(chosen2 -> chosen2 == restore).isEmpty()) {
+            return;
+        }
+        runOnce(restoreButton, () -> {
+            try {
+                BackupService.RestoreStage stage = backups.stageRestore(chosen.toPath());
+                Platform.runLater(() -> showSaved("settings.restoreStaged",
+                        stage.safetyCopy().toString()));
+            } catch (BackupException failure) {
+                Platform.runLater(() -> showError(keyOf(failure.reason())));
+            } catch (RuntimeException failure) {
+                Platform.runLater(() -> showError("settings.restoreFailed"));
+            }
+        });
+    }
+
+    /** One action at a time on a button, so a second click cannot queue work twice. */
+    private void runOnce(Button button, Runnable task) {
+        button.setDisable(true);
+        worker.submit(() -> {
+            try {
+                task.run();
+            } finally {
+                Platform.runLater(() -> button.setDisable(false));
+            }
+        });
+    }
+
+    private String keyOf(BackupException.Reason reason) {
+        return switch (reason) {
+            case DIR_UNAVAILABLE -> "settings.dirUnavailable";
+            case WRITE_FAILED -> "settings.backupFailed";
+            case CANDIDATE_INVALID -> "settings.restoreInvalid";
+            case CANDIDATE_TOO_NEW -> "settings.restoreTooNew";
+            case RESTORE_FAILED -> "settings.restoreFailed";
+        };
     }
 
     // --- saving ---------------------------------------------------------------
@@ -386,6 +566,7 @@ public final class SettingsView extends BorderPane {
                 printAuto.isSelected(),
                 announceAuto.isSelected(),
                 displayTokens.getValue() == null ? 0 : displayTokens.getValue(),
+                boardScreen.getValue() == null ? 1 : boardScreen.getValue(),
                 backupDir.getText(),
                 backupKeep.getValue() == null ? 0 : backupKeep.getValue());
 
@@ -425,22 +606,6 @@ public final class SettingsView extends BorderPane {
         };
     }
 
-    private void askResetDemo() {
-        ButtonType reset = new ButtonType(
-                strings.text("settings.resetDemo"), ButtonBar.ButtonData.OK_DONE);
-        ButtonType keep = new ButtonType(
-                strings.text("menu.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE);
-        Alert alert = Dialogs.alert(Alert.AlertType.CONFIRMATION,
-                getScene() == null ? null : getScene().getWindow(),
-                strings.text("settings.reset.title"), strings.text("settings.reset.header"));
-        alert.getButtonTypes().setAll(reset, keep);
-        Dialogs.styleButton(alert.getDialogPane(), reset, "action-danger");
-        if (alert.showAndWait().filter(chosen -> chosen == reset).isPresent()) {
-            demo.reset();
-            showSaved("settings.demoReset.done");
-        }
-    }
-
     // --- helpers --------------------------------------------------------------
 
     private void syncLanguage() {
@@ -459,6 +624,43 @@ public final class SettingsView extends BorderPane {
                         : "settings.receiptMode.detailed"));
         localize(defaultPayment, List.of(PaymentMode.values()),
                 mode -> strings.text("pay." + mode.name().toLowerCase(Locale.ROOT)));
+    }
+
+    /** The screens can be plugged in or removed while the app runs. */
+    private void refreshScreens() {
+        List<Screen> screens = List.copyOf(Screen.getScreens());
+        Integer selected = boardScreen.getValue();
+        // The stored screen stays selectable even when it is unplugged, so it can be seen.
+        int highest = Math.max(screens.size() - 1, selected == null ? 0 : selected);
+        List<Integer> indexes = new ArrayList<>();
+        for (int index = 0; index <= highest; index++) {
+            indexes.add(index);
+        }
+        boardScreen.getItems().setAll(indexes);
+        boardScreen.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(Integer index) {
+                if (index == null) {
+                    return "";
+                }
+                if (index >= screens.size()) {
+                    return String.format(strings.text("settings.screenMissing"), index + 1);
+                }
+                var bounds = screens.get(index).getBounds();
+                return String.format(strings.text("settings.screen"),
+                        index + 1, (int) bounds.getWidth() + "x" + (int) bounds.getHeight());
+            }
+
+            @Override
+            public Integer fromString(String value) {
+                return selected;
+            }
+        });
+        boardScreen.setValue(selected);
+        boolean missing = selected != null && selected >= screens.size();
+        displayWarning.setText(missing ? strings.text("settings.displayMissing") : "");
+        displayWarning.setVisible(missing);
+        displayWarning.setManaged(missing);
     }
 
     private <T> void localize(ChoiceBox<T> box, List<T> values, Function<T, String> text) {
@@ -481,6 +683,11 @@ public final class SettingsView extends BorderPane {
     private void showSaved(String key) {
         status.getStyleClass().setAll("hint");
         status.setText(strings.text(key));
+    }
+
+    private void showSaved(String key, String detail) {
+        status.getStyleClass().setAll("hint");
+        status.setText(String.format(strings.text(key), detail));
     }
 
     private void showError(String key) {
@@ -511,17 +718,6 @@ public final class SettingsView extends BorderPane {
         Label label = bound(key, "hint");
         label.setWrapText(true);
         return label;
-    }
-
-    private Button disabled(String key) {
-        Button button = new Button();
-        button.textProperty().bind(strings.bind(key));
-        button.getStyleClass().add("button");
-        button.setDisable(true);
-        Tooltip note = new Tooltip();
-        note.textProperty().bind(strings.bind("settings.notBuilt"));
-        button.setTooltip(note);
-        return button;
     }
 
     private Label bound(String key, String styleClass) {

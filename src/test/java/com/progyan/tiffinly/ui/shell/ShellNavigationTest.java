@@ -8,7 +8,6 @@ import com.progyan.tiffinly.hardware.audio.AnnouncementService;
 import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.ui.board.ReadyBoardState;
-import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.orders.OrderService;
@@ -147,7 +146,8 @@ class ShellNavigationTest {
                 mock(OrderService.class), mock(PaymentService.class),
                 com.progyan.tiffinly.reports.ReportFixtures.service(),
                 mock(PrintService.class), mock(AnnouncementService.class),
-                new ReadyBoardState(), demoStore(), settingsService());
+                new ReadyBoardState(),
+                mock(com.progyan.tiffinly.backup.BackupService.class), settingsService());
         Scene scene = new Scene(shell.node(), 1024, 700);
         scene.getStylesheets().add(
                 ShellNavigationTest.class.getResource("/ui/app.css").toExternalForm());
@@ -160,17 +160,8 @@ class ShellNavigationTest {
         SettingsService settings = mock(SettingsService.class);
         when(settings.current()).thenReturn(new SettingsSnapshot(
                 "Tiffinly Canteen", LocalTime.MIDNIGHT, ReceiptMode.DETAILED, "",
-                PaymentMode.CASH, true, true, 12, "backups", 30));
+                PaymentMode.CASH, true, true, 12, 1, "backups", 30));
         return settings;
-    }
-
-    private static DemoStore demoStore() {
-        try {
-            Path dir = Files.createDirectories(Path.of("target", "shell-test"));
-            return new DemoStore(dir.resolve(UUID.randomUUID() + ".tsv"), Clock.systemDefaultZone());
-        } catch (IOException failure) {
-            throw new IllegalStateException(failure);
-        }
     }
 
     private static int contentChildren(Shell shell) {

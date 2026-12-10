@@ -40,11 +40,15 @@ Automatic triggers: start, after cash-session close commits, and clean exit. Man
 
 `VACUUM INTO` is a consistent snapshot, but interruption during the operation can leave the destination incomplete or corrupt. Publish a successful backup only after the operation completes; validation and a collision-safe temporary/final name can help distinguish incomplete output. Check storage availability and test a restore, not just file existence.
 
+**Decided 2026-12-10.** Names are `tiffinly-<kind>-YYYYMMDD-HHmmss.db` with kind `auto`, `manual`, `safety` or `before-restore`; a second file in the same second gets `-2`, `-3`. A failed snapshot is deleted, never listed. One automatic snapshot runs at each start on a background thread, and only `auto` files are pruned to `backup_keep`, newest kept, after the new file is written. Unrelated files in the folder are never deleted. No startup restore is performed; the restore is chosen in Settings.
+
 ## Restore
 
 Specified intent: select backup, validate integrity and compatible schema, save a safety copy of current DB, replace it, restart. A robust implementation must quiesce application work, stop device workers and close every DB connection/pool before replacement; preserve the current database and any required WAL state as a coherent recovery artifact. Never overwrite the chosen backup. Validate the candidate before modifying current data; reject incompatible/newer schemas according to an explicit Flyway policy. On any failure, retain enough data to recover and give an actionable error.
 
 Corruption and safety-copy fallback, exact atomic replacement behavior, OS-specific file locking and rollback if restart fails remain open. In particular, do not delete or pair stale `-wal`/`-shm` files with a different database blindly. Test interrupted restore and failure at each step on the target OS; the source does not specify enough to claim a complete restore algorithm.
+
+**Decided 2026-12-10 for a running app:** Settings checks the chosen file, writes a `tiffinly-safety-*` snapshot of the current data, then copies the candidate to `restore-pending.db` and writes the `restore.pending` marker. The next start replaces the database before the pool opens, moving the old file and its sidecars to one `tiffinly-before-restore-*` name; a failure puts the old file back. The chosen backup is never modified. Restoring a corrupt live database at startup remains open.
 
 ## Failure reference
 

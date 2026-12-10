@@ -19,6 +19,9 @@ public interface PrintService {
     /** How many orders have a failed print with no later successful send. */
     int failedOrderCount();
 
+    /** The stored reason of the latest failed job, or empty when none failed. */
+    String lastFailureReason();
+
     /** Adds a reprint job for the order. The earlier job rows are never changed. */
     PrintJob reprint(String orderId);
 

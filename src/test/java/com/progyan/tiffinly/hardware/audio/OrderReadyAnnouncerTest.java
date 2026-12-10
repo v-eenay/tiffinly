@@ -156,7 +156,8 @@ class OrderReadyAnnouncerTest {
         settings.save(new SettingsSnapshot(current.businessName(), current.businessDayCutoff(),
                 current.receiptMode() == null ? ReceiptMode.DETAILED : current.receiptMode(),
                 current.receiptFooter(), current.defaultPaymentMode(), current.printAuto(),
-                auto, current.displayMaxTokens(), current.backupDir(), current.backupKeep()));
+                auto, current.displayMaxTokens(), current.displayScreenIndex(),
+                current.backupDir(), current.backupKeep()));
     }
 
     private static Path tempDirectory() {

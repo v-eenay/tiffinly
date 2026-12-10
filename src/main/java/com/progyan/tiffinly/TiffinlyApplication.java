@@ -1,7 +1,7 @@
 package com.progyan.tiffinly;
 
+import com.progyan.tiffinly.backup.BackupService;
 import com.progyan.tiffinly.cash.CashService;
-import com.progyan.tiffinly.common.config.AppSettings;
 import com.progyan.tiffinly.hardware.audio.AnnouncementService;
 import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.menu.MenuService;
@@ -11,7 +11,6 @@ import com.progyan.tiffinly.reports.ReportService;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.component.BrandMark;
 import com.progyan.tiffinly.ui.board.ReadyBoardState;
-import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.motion.Motion;
 import com.progyan.tiffinly.ui.shell.Shell;
@@ -25,10 +24,11 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ConfigurableApplicationContext;
 
 import java.net.URL;
-import java.time.Clock;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -45,10 +45,13 @@ import java.util.concurrent.Executors;
 @ConfigurationPropertiesScan
 public class TiffinlyApplication extends Application {
 
+    private static final Logger LOG = LoggerFactory.getLogger(TiffinlyApplication.class);
+
     private ConfigurableApplicationContext context;
     private PrintService printService;
     private AnnouncementService announcementService;
     private ExecutorService languageSaver;
+    private ExecutorService startupBackup;
 
     public static void main(String[] args) {
         launch(args);
@@ -67,9 +70,6 @@ public class TiffinlyApplication extends Application {
         SettingsService settingsService = context.getBean(SettingsService.class);
         Motion.setReduced(settingsService.reduceMotion());
         Strings strings = new Strings(Locale.forLanguageTag(settingsService.language()));
-        AppSettings settings = context.getBean(AppSettings.class);
-        DemoStore demoStore = new DemoStore(
-                settings.resolvedDataDir().resolve("demo-state.tsv"), context.getBean(Clock.class));
         printService = context.getBean(PrintService.class);
         announcementService = context.getBean(AnnouncementService.class);
         Shell shell = new Shell(strings,
@@ -81,7 +81,7 @@ public class TiffinlyApplication extends Application {
                 printService,
                 announcementService,
                 context.getBean(ReadyBoardState.class),
-                demoStore,
+                context.getBean(BackupService.class),
                 settingsService);
 
         Fonts.load();
@@ -118,6 +118,20 @@ public class TiffinlyApplication extends Application {
         // its own worker. Neither runs in tests unless a test asks for it.
         printService.start();
         announcementService.start();
+
+        // One automatic snapshot per start, off both the FX thread and the UI's path.
+        startupBackup = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "startup-backup");
+            thread.setDaemon(true);
+            return thread;
+        });
+        startupBackup.submit(() -> {
+            try {
+                context.getBean(BackupService.class).automaticBackup();
+            } catch (RuntimeException failure) {
+                LOG.warn("The startup backup failed", failure);
+            }
+        });
     }
 
     @Override
@@ -130,6 +144,9 @@ public class TiffinlyApplication extends Application {
         }
         if (languageSaver != null) {
             languageSaver.shutdownNow();
+        }
+        if (startupBackup != null) {
+            startupBackup.shutdownNow();
         }
         if (context != null) {
             context.close();

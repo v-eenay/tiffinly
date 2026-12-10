@@ -22,6 +22,12 @@ public interface AnnouncementService {
     /** Queues the last announced token again, for the Repeat action. */
     void repeat();
 
+    /**
+     * Speaks one sample sentence on the calling thread, so Settings can report a pass
+     * or fail. It does not enter the queue and does not change the last token.
+     */
+    void testAnnouncement() throws AudioException;
+
     /** True when the last send failed and no later send worked. */
     boolean hasFailure();
 

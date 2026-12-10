@@ -21,11 +21,7 @@ import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.settings.SettingsSnapshot;
-import com.progyan.tiffinly.ui.demo.DemoOrder;
-import com.progyan.tiffinly.ui.demo.DemoPayment;
-import com.progyan.tiffinly.ui.demo.DemoStatus;
 import com.progyan.tiffinly.ui.board.ReadyBoardState;
-import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.motion.Motion;
 import com.progyan.tiffinly.ui.shell.Shell;
@@ -34,14 +30,10 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -92,9 +84,8 @@ class VisualBaselineTest {
             new MenuItem("i2", "c1", "Masala Tea", 3000, 1, true, false);
     private static final SettingsSnapshot SETTINGS = new SettingsSnapshot(
             "Tiffinly Canteen", LocalTime.MIDNIGHT, ReceiptMode.DETAILED, "Thank you",
-            PaymentMode.CASH, true, false, 12, "D:/backups", 30);
-    private static final Clock FIXED =
-            Clock.fixed(Instant.parse("2026-12-09T05:00:00Z"), ZoneId.of("Asia/Kathmandu"));
+            PaymentMode.CASH, true, false, 12, 1, "D:/backups", 30);
+
 
     @BeforeAll
     static void startToolkit() throws Exception {
@@ -229,19 +220,12 @@ class VisualBaselineTest {
 
     private static Shell shell(Strings strings) {
         Fonts.load();
-        DemoStore demo = demoStore();
-        demo.adjust(MOMO, 1);
-        DemoOrder ready = demo.save("s1", DemoPayment.CASH);
-        demo.setStatus(ready.id(), DemoStatus.READY);
-        demo.adjust(MOMO, 2);
-        demo.save("s1", DemoPayment.UNPAID);
-        demo.adjust(TEA, 1);
-        demo.save("s2", DemoPayment.CASH);
         return new Shell(strings, menuService(), cashService(),
                 orderService(), mock(PaymentService.class),
                 com.progyan.tiffinly.reports.ReportFixtures.service(),
                 mock(PrintService.class), mock(AnnouncementService.class),
-                new ReadyBoardState(), demo, settingsService());
+                new ReadyBoardState(),
+                mock(com.progyan.tiffinly.backup.BackupService.class), settingsService());
     }
 
     /** Orders reads saved orders; three rows keep its baseline meaningful. */
@@ -260,16 +244,6 @@ class VisualBaselineTest {
                 "ORD-20261210-%05d".formatted(token), status, payment, total, null, "s1",
                 "2026-12-10T09:00:00+05:45", "2026-12-10T09:00:00+05:45", null, null, null,
                 List.of(new OrderLine(id + "-l1", "i1", "Veg Momo", 8000, token, total)));
-    }
-
-    private static DemoStore demoStore() {
-        try {
-            Path dir = Files.createDirectories(
-                    Path.of("target", "visual-baseline", UUID.randomUUID().toString()));
-            return new DemoStore(dir.resolve("demo-state.tsv"), FIXED);
-        } catch (Exception failure) {
-            throw new IllegalStateException(failure);
-        }
     }
 
     private static MenuService menuService() {

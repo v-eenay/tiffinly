@@ -73,6 +73,11 @@ public class AnnouncementServiceImpl implements AnnouncementService {
     }
 
     @Override
+    public void testAnnouncement() throws AudioException {
+        gateway.speak(AnnouncementText.ready(1));
+    }
+
+    @Override
     public boolean hasFailure() {
         return failed;
     }

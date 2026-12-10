@@ -87,6 +87,15 @@ class JdbcPrintJobRepository {
         return count == null ? 0 : count;
     }
 
+    /** The latest failed send's stored reason, if any. */
+    String lastFailureReason() {
+        List<String> reasons = jdbc.query(
+                "SELECT last_error FROM print_jobs WHERE status = 'FAILED'"
+                        + " AND last_error IS NOT NULL ORDER BY updated_at DESC, rowid DESC LIMIT 1",
+                (resultSet, rowNumber) -> resultSet.getString("last_error"));
+        return reasons.stream().findFirst().orElse(null);
+    }
+
     int countByStatus(PrintJobStatus status) {
         Integer count = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM print_jobs WHERE status = ?", Integer.class, status.name());

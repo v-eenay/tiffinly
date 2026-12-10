@@ -103,6 +103,17 @@ public class PrintServiceImpl implements PrintService {
     }
 
     @Override
+    public String lastFailureReason() {
+        try {
+            String reason = repository.lastFailureReason();
+            return reason == null ? "" : reason;
+        } catch (RuntimeException failure) {
+            LOG.warn("Could not read the last print failure", failure);
+            return "";
+        }
+    }
+
+    @Override
     public PrintJob reprint(String orderId) {
         // Throws when the order is gone, so no job points at a missing order.
         orders.order(orderId);

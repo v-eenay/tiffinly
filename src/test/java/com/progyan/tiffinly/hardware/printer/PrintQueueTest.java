@@ -220,8 +220,8 @@ class PrintQueueTest {
         SettingsSnapshot current = settings.current();
         settings.save(new SettingsSnapshot(current.businessName(), current.businessDayCutoff(),
                 mode, current.receiptFooter(), current.defaultPaymentMode(), auto,
-                current.announceAuto(), current.displayMaxTokens(), current.backupDir(),
-                current.backupKeep()));
+                current.announceAuto(), current.displayMaxTokens(),
+                current.displayScreenIndex(), current.backupDir(), current.backupKeep()));
     }
 
     /** The first job for the order; a reprint adds a later row. */

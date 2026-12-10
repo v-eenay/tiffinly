@@ -33,8 +33,8 @@ import javafx.util.Duration;
 /**
  * The customer ready board: the newest ready tokens on their own stage.
  *
- * <p>Full-screen on a second monitor when one exists; with a single monitor it
- * opens as a resizable window on the available screen, so it never blocks POS.
+ * <p>Full-screen on the monitor chosen in Settings when it exists; otherwise a
+ * resizable window on the available screen, so the board never blocks the POS.
  * Tokens come from {@link ReadyBoardState}, which is filled from one database read
  * and then only from committed status events. A token that becomes ready while the
  * board is open is highlighted for ten seconds. The limit is the display count from
@@ -49,6 +49,7 @@ public final class BoardWindow {
     private final OrderService orders;
     private final ReadyBoardState state;
     private final IntSupplier displayLimit;
+    private final IntSupplier screenIndex;
     private final Supplier<String> branchName;
     private final TilePane tokens = new TilePane();
     private final Label empty = new Label();
@@ -68,11 +69,13 @@ public final class BoardWindow {
     private boolean firstRender = true;
 
     public BoardWindow(Strings strings, OrderService orders, ReadyBoardState state,
-                       IntSupplier displayLimit, Supplier<String> branchName) {
+                       IntSupplier displayLimit, IntSupplier screenIndex,
+                       Supplier<String> branchName) {
         this.strings = strings;
         this.orders = orders;
         this.state = state;
         this.displayLimit = displayLimit;
+        this.screenIndex = screenIndex;
         this.branchName = branchName;
 
         tokens.getStyleClass().add("board-tokens");
@@ -196,7 +199,7 @@ public final class BoardWindow {
         stage.setOnHidden(event -> ticker.stop());
     }
 
-    /** @return whether the board should go full screen on the second monitor */
+    /** @return whether the board should go full screen on the chosen monitor */
     private boolean place(Window owner) {
         List<Screen> screens = Screen.getScreens();
         Screen ownerScreen = screens.stream()
@@ -204,13 +207,12 @@ public final class BoardWindow {
                         owner.getX() + owner.getWidth() / 2, owner.getY() + owner.getHeight() / 2))
                 .findFirst()
                 .orElse(Screen.getPrimary());
-        Screen second = screens.stream()
-                .filter(screen -> !screen.equals(ownerScreen))
-                .findFirst()
-                .orElse(null);
+        int index = screenIndex.getAsInt();
+        Screen chosen = index >= 0 && index < screens.size() ? screens.get(index) : null;
 
-        if (second != null) {
-            Rectangle2D bounds = second.getBounds();
+        // A missing configured screen, or the screen the POS is on, opens a window.
+        if (chosen != null && !chosen.equals(ownerScreen)) {
+            Rectangle2D bounds = chosen.getBounds();
             stage.setX(bounds.getMinX());
             stage.setY(bounds.getMinY());
             stage.setWidth(bounds.getWidth());

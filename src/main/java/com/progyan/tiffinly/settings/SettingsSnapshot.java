@@ -19,6 +19,7 @@ public record SettingsSnapshot(
         boolean printAuto,
         boolean announceAuto,
         int displayMaxTokens,
+        int displayScreenIndex,
         String backupDir,
         int backupKeep) {
 }

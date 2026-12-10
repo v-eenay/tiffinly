@@ -1,5 +1,6 @@
 package com.progyan.tiffinly.ui.shell;
 
+import com.progyan.tiffinly.backup.BackupService;
 import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.common.BusinessDay;
 import com.progyan.tiffinly.hardware.audio.AnnouncementService;
@@ -14,7 +15,6 @@ import com.progyan.tiffinly.ui.board.BoardWindow;
 import com.progyan.tiffinly.ui.board.ReadyBoardState;
 import com.progyan.tiffinly.ui.component.BrandMark;
 import com.progyan.tiffinly.ui.component.Dialogs;
-import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.icons.Lucide;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.motion.Motion;
@@ -71,7 +71,7 @@ public final class Shell {
     private final PrintService printService;
     private final AnnouncementService announcementService;
     private final ReadyBoardState readyBoard;
-    private final DemoStore demoStore;
+    private final BackupService backupService;
     private final SettingsService settingsService;
     private final BoardWindow board;
     private final BorderPane root = new BorderPane();
@@ -86,7 +86,8 @@ public final class Shell {
                  OrderService orderService, PaymentService paymentService,
                  ReportService reportService, PrintService printService,
                  AnnouncementService announcementService,
-                 ReadyBoardState readyBoard, DemoStore demoStore, SettingsService settingsService) {
+                 ReadyBoardState readyBoard, BackupService backupService,
+                 SettingsService settingsService) {
         this.strings = strings;
         this.menuService = menuService;
         this.cashService = cashService;
@@ -96,10 +97,11 @@ public final class Shell {
         this.printService = printService;
         this.announcementService = announcementService;
         this.readyBoard = readyBoard;
-        this.demoStore = demoStore;
+        this.backupService = backupService;
         this.settingsService = settingsService;
         this.board = new BoardWindow(strings, orderService, readyBoard,
                 () -> settingsService.current().displayMaxTokens(),
+                () -> settingsService.current().displayScreenIndex(),
                 () -> settingsService.current().businessName());
 
         root.getStyleClass().add("shell");
@@ -237,7 +239,7 @@ public final class Shell {
             case CASH -> new CashView(strings, cashService);
             case REPORTS -> new ReportsView(strings, reportService, this::businessToday);
             case SETTINGS -> new SettingsView(strings, settingsService, printService,
-                    demoStore, this::showBoard);
+                    announcementService, backupService, this::showBoard);
         };
     }
 
