@@ -101,6 +101,7 @@ public final class SettingsView extends BorderPane {
     private final Spinner<Integer> backupKeep = new Spinner<>(1, 365, 30);
     private final ToggleGroup languageGroup = new ToggleGroup();
     private final Label printerFailures = new Label();
+    private final Label unsaved = new Label();
     private final Label status = new Label();
     private final Button saveButton = new Button();
     private final Button backupButton = new Button();
@@ -123,6 +124,7 @@ public final class SettingsView extends BorderPane {
 
     private int failedPrints;
     private String failureReason = "";
+    private boolean applying;
 
     public SettingsView(Strings strings, SettingsService settings, PrintService printService,
                         AnnouncementService announcements, BackupService backups,
@@ -145,6 +147,7 @@ public final class SettingsView extends BorderPane {
         backupKeep.setId("backup-keep");
         printerFailures.setId("printer-failures");
         status.setId("settings-status");
+        unsaved.setId("settings-unsaved");
 
         businessName.setMaxWidth(380);
         cutoff.setMaxWidth(160);
@@ -185,9 +188,57 @@ public final class SettingsView extends BorderPane {
         poll.setCycleCount(Timeline.INDEFINITE);
         poll.play();
         readPrinterState();
+        trackEdits();
+    }
+
+    /** Any edit on the form raises the unsaved marker; saving or reloading clears it. */
+    private void trackEdits() {
+        businessName.textProperty().addListener((observable, previous, current) -> refreshDirty());
+        cutoff.textProperty().addListener((observable, previous, current) -> refreshDirty());
+        receiptFooter.textProperty().addListener((observable, previous, current) -> refreshDirty());
+        receiptMode.valueProperty().addListener((observable, previous, current) -> refreshDirty());
+        defaultPayment.valueProperty().addListener((observable, previous, current) -> refreshDirty());
+        printAuto.selectedProperty().addListener((observable, previous, current) -> refreshDirty());
+        announceAuto.selectedProperty().addListener((observable, previous, current) -> refreshDirty());
+        displayTokens.valueProperty().addListener((observable, previous, current) -> refreshDirty());
+        boardScreen.valueProperty().addListener((observable, previous, current) -> refreshDirty());
+        backupDir.textProperty().addListener((observable, previous, current) -> refreshDirty());
+        backupKeep.valueProperty().addListener((observable, previous, current) -> refreshDirty());
+    }
+
+    /** True when the form no longer matches the stored snapshot, or holds unusable text. */
+    private void refreshDirty() {
+        if (applying) {
+            return;
+        }
+        boolean dirty;
+        try {
+            dirty = !readForm().equals(settings.current());
+        } catch (RuntimeException invalid) {
+            dirty = true;
+        }
+        unsaved.setVisible(dirty);
+        unsaved.setManaged(dirty);
+    }
+
+    /** The snapshot the form currently describes; the cutoff must parse. */
+    private SettingsSnapshot readForm() {
+        return new SettingsSnapshot(
+                businessName.getText(),
+                LocalTime.parse(cutoff.getText().trim(), TIME),
+                receiptMode.getValue() == null ? ReceiptMode.DETAILED : receiptMode.getValue(),
+                receiptFooter.getText(),
+                defaultPayment.getValue() == null ? PaymentMode.CASH : defaultPayment.getValue(),
+                printAuto.isSelected(),
+                announceAuto.isSelected(),
+                displayTokens.getValue() == null ? 0 : displayTokens.getValue(),
+                boardScreen.getValue() == null ? 1 : boardScreen.getValue(),
+                backupDir.getText(),
+                backupKeep.getValue() == null ? 0 : backupKeep.getValue());
     }
 
     private void apply(SettingsSnapshot snapshot) {
+        applying = true;
         businessName.setText(snapshot.businessName());
         cutoff.setText(snapshot.businessDayCutoff().format(TIME));
         receiptMode.getItems().setAll(ReceiptMode.values());
@@ -205,6 +256,8 @@ public final class SettingsView extends BorderPane {
         backupKeep.getValueFactory().setValue(snapshot.backupKeep());
         refreshChoiceTexts();
         refreshScreens();
+        applying = false;
+        refreshDirty();
     }
 
     private Node header() {
@@ -402,7 +455,13 @@ public final class SettingsView extends BorderPane {
         status.setWrapText(true);
         status.accessibleTextProperty().bind(status.textProperty());
 
-        actionBar = new HBox(12, saveButton, status);
+        unsaved.textProperty().bind(strings.bind("settings.unsaved"));
+        unsaved.getStyleClass().add("hint");
+        unsaved.setVisible(false);
+        unsaved.setManaged(false);
+        unsaved.setAccessibleText(strings.text("settings.unsaved"));
+
+        actionBar = new HBox(12, saveButton, unsaved, status);
         actionBar.setAlignment(Pos.CENTER_LEFT);
         actionBar.getStyleClass().add("settings-actions");
         return actionBar;
@@ -547,28 +606,16 @@ public final class SettingsView extends BorderPane {
 
     // --- saving ---------------------------------------------------------------
 
-    private void save() {
+        private void save() {
         clearStatus();
-        LocalTime parsedCutoff;
+        SettingsSnapshot next;
         try {
-            parsedCutoff = LocalTime.parse(cutoff.getText().trim(), TIME);
+            next = readForm();
         } catch (DateTimeParseException invalid) {
             showError("settings.error.cutoffInvalid");
             cutoff.requestFocus();
             return;
         }
-        SettingsSnapshot next = new SettingsSnapshot(
-                businessName.getText(),
-                parsedCutoff,
-                receiptMode.getValue() == null ? ReceiptMode.DETAILED : receiptMode.getValue(),
-                receiptFooter.getText(),
-                defaultPayment.getValue() == null ? PaymentMode.CASH : defaultPayment.getValue(),
-                printAuto.isSelected(),
-                announceAuto.isSelected(),
-                displayTokens.getValue() == null ? 0 : displayTokens.getValue(),
-                boardScreen.getValue() == null ? 1 : boardScreen.getValue(),
-                backupDir.getText(),
-                backupKeep.getValue() == null ? 0 : backupKeep.getValue());
 
         saving.set(true);
         saveButton.setDisable(true);

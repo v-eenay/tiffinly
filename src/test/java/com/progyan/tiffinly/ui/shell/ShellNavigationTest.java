@@ -99,6 +99,21 @@ class ShellNavigationTest {
     }
 
     @Test
+    void installsTheSearchReprintAndAnnounceShortcuts() throws Exception {
+        onFxThread(() -> {
+            Shell shell = newShell(new Strings(Locale.ENGLISH));
+            Scene scene = new Scene(shell.node(), 1024, 700);
+            shell.installShortcuts(scene);
+
+            for (String key : List.of("Shortcut+F", "Shortcut+P", "Shortcut+R")) {
+                assertTrue(scene.getAccelerators().containsKey(
+                        javafx.scene.input.KeyCombination.keyCombination(key)),
+                        key + " should reach the Orders screen");
+            }
+        });
+    }
+
+    @Test
     void thePosScreenShowsTheSellableCatalog() throws Exception {
         MenuService menu = mock(MenuService.class);
         when(menu.categories(false)).thenReturn(List.of(
@@ -142,18 +157,26 @@ class ShellNavigationTest {
     }
 
     private static Shell shellWithScene(Strings strings, MenuService menu) {
-        Shell shell = new Shell(strings, menu, mock(CashService.class),
-                mock(OrderService.class), mock(PaymentService.class),
-                com.progyan.tiffinly.reports.ReportFixtures.service(),
-                mock(PrintService.class), mock(AnnouncementService.class),
-                new ReadyBoardState(),
-                mock(com.progyan.tiffinly.backup.BackupService.class), settingsService());
+        Shell shell = newShell(strings, menu);
         Scene scene = new Scene(shell.node(), 1024, 700);
         scene.getStylesheets().add(
                 ShellNavigationTest.class.getResource("/ui/app.css").toExternalForm());
         shell.node().applyCss();
         shell.node().layout();
         return shell;
+    }
+
+    private static Shell newShell(Strings strings) {
+        return newShell(strings, mock(MenuService.class));
+    }
+
+    private static Shell newShell(Strings strings, MenuService menu) {
+        return new Shell(strings, menu, mock(CashService.class),
+                mock(OrderService.class), mock(PaymentService.class),
+                com.progyan.tiffinly.reports.ReportFixtures.service(),
+                mock(PrintService.class), mock(AnnouncementService.class),
+                new ReadyBoardState(),
+                mock(com.progyan.tiffinly.backup.BackupService.class), settingsService());
     }
 
     private static SettingsService settingsService() {

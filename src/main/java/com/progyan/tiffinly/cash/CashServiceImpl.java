@@ -50,6 +50,12 @@ public class CashServiceImpl implements CashService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public String operatorName() {
+        return repository.userName(identity.actorId());
+    }
+
+    @Override
     @Transactional
     public CashSession open(long openingFloatPaisa) {
         if (openingFloatPaisa < 0) {

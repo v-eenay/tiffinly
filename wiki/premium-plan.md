@@ -108,7 +108,7 @@ products are visible on POS; no item name is truncated in Kitchen or Menu.
 | "Saving…" label plus progress in Save and Settings | V-41 | `PosView`, `SettingsView` | Slow-save run |
 | Local success confirmation with undo for status changes | V-42 | `OrdersView`, `KitchenView` | Manual run |
 | Error messages name the object and offer Retry | V-52 | bundles, views | Error-state sheet |
-| Persist or clearly discard the cancel reason | V-43 | `DemoStore`, `OrdersView` | Store round-trip test |
+| Persist or clearly discard the cancel reason | V-43 | `OrdersView`, `orders` history | Cancel reason saved with the status change |
 | Inline field errors plus a summary near Save | V-44 | `SettingsView` | Bad-input run |
 
 Exit: every screen has empty, loading, error and success states in the baseline

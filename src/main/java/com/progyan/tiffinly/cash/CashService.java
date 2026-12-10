@@ -15,6 +15,12 @@ public interface CashService {
     /** The branch's open session, if there is one. */
     Optional<CashSession> currentSession();
 
+    /**
+     * The name of the seeded operator, for the POS context line. MVP has no login,
+     * so this is the actor every audit row already records.
+     */
+    String operatorName();
+
     /** @return the opened session; rejects a negative float or an already open session */
     CashSession open(long openingFloatPaisa);
 

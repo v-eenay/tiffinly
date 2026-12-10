@@ -1,6 +1,7 @@
 package com.progyan.tiffinly.ui.screen;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -70,6 +71,34 @@ class SettingsViewTest {
         }
         assertTrue(started.await(15, TimeUnit.SECONDS));
         Platform.setImplicitExit(false);
+    }
+
+    @Test
+    void anEditRaisesTheUnsavedMarkerAndSavingClearsIt() throws Exception {
+        SettingsService settings = mock(SettingsService.class);
+        java.util.concurrent.atomic.AtomicReference<SettingsSnapshot> stored =
+                new java.util.concurrent.atomic.AtomicReference<>(SNAPSHOT);
+        when(settings.current()).thenAnswer(ignored -> stored.get());
+        when(settings.save(any())).thenAnswer(invocation -> {
+            stored.set(invocation.getArgument(0));
+            return invocation.getArgument(0);
+        });
+
+        SettingsView view = open(new Strings(Locale.ENGLISH), settings,
+                mock(PrintService.class));
+
+        onFx(() -> {
+            Label marker = (Label) view.lookup("#settings-unsaved");
+            assertFalse(marker.isVisible(), "an untouched form is not marked");
+            text(view, "#business-name").setText("Another canteen");
+            assertTrue(marker.isVisible(), "an edit raises the marker");
+        });
+
+        onFx(() -> ((Button) view.lookup(".save-settings")).fire());
+        awaitStatus(view, "Settings saved.");
+
+        onFx(() -> assertFalse(((Label) view.lookup("#settings-unsaved")).isVisible(),
+                "a saved form drops the marker"));
     }
 
     @Test

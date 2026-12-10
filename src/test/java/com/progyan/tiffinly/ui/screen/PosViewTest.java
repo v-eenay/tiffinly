@@ -73,6 +73,21 @@ class PosViewTest {
     }
 
     @Test
+    void theHeaderShowsTheBusinessDateTheSessionAndTheOperator() throws Exception {
+        open();
+
+        awaitFx("the context line loads", () -> view.lookup(".pos-context") != null
+                && view.lookup(".pos-context").isVisible());
+
+        onFxThread(() -> {
+            String text = ((Label) view.lookup(".pos-context")).getText();
+            assertTrue(text.contains("2026-12-08"), text);
+            assertTrue(text.contains("09:15"), text);
+            assertTrue(text.contains("Canteen Operator"), text);
+        });
+    }
+
+    @Test
     void hidesTheTabOfAnUnavailableCategoryAndDisablesUnavailableItems() throws Exception {
         open();
         awaitFx("catalog loads", () -> view.lookupAll(".category-button").size() == 1);
@@ -249,6 +264,7 @@ class PosViewTest {
 
         CashService cash = mock(CashService.class);
         when(cash.currentSession()).thenReturn(Optional.of(SESSION));
+        when(cash.operatorName()).thenReturn("Canteen Operator");
 
         orders = mock(OrderService.class);
         when(orders.createOrder(any())).thenReturn(savedOrder());

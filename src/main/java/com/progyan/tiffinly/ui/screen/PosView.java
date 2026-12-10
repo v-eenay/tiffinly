@@ -22,6 +22,8 @@ import com.progyan.tiffinly.ui.format.Money;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.icons.Icon;
 import com.progyan.tiffinly.ui.motion.Motion;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -78,6 +80,7 @@ public final class PosView extends BorderPane {
     private static final double GRID_GAP = 10;
     private static final double MIN_TILE_WIDTH = 132;
     private static final int MAX_COLUMNS = 6;
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
 
     private final Strings strings;
     private final MenuService menu;
@@ -97,6 +100,7 @@ public final class PosView extends BorderPane {
     private final EmptyState cartEmpty;
     private final Skeleton skeleton = Skeleton.cards(9);
     private final Label totalValue = new Label();
+    private final Label contextLine = new Label();
     private final Label lastToken = new Label();
     private final Label errorLabel = new Label();
     private final Button saveButton = new Button();
@@ -111,6 +115,8 @@ public final class PosView extends BorderPane {
     private String selectedItemId;
     private String quantityBuffer = "";
     private String errorKey;
+    private CashSession contextSession;
+    private String contextOperator;
     private final BooleanProperty saving = new SimpleBooleanProperty(false);
 
     public PosView(Strings strings, MenuService menu, CashService cash, OrderService orders,
@@ -129,13 +135,74 @@ public final class PosView extends BorderPane {
         strings.localeProperty().addListener((observable, previous, current) -> relabel());
         refreshCart();
         load();
+        loadContext();
     }
 
+    /**
+     * The context line: business date, session state and operator, so a cashier can
+     * read the four counter facts without opening Cash.
+     */
     private Node header() {
-        HBox header = new HBox(boundLabel("nav.pos", "view-title"));
+        Label title = boundLabel("nav.pos", "view-title");
+        contextLine.getStyleClass().addAll("view-subtitle", "pos-context");
+        contextLine.setVisible(false);
+        contextLine.setManaged(false);
+
+        VBox heading = new VBox(2, title, contextLine);
+        HBox header = new HBox(10, heading);
         header.getStyleClass().add("view-header");
         header.setAlignment(Pos.CENTER_LEFT);
         return header;
+    }
+
+    /** Reads the open session and the operator off the FX thread. */
+    private void loadContext() {
+        worker.submit(() -> {
+            CashSession session = null;
+            String operator = null;
+            try {
+                session = cash.currentSession().orElse(null);
+                operator = cash.operatorName();
+            } catch (RuntimeException unavailable) {
+                // A context line is a convenience; the screen still sells without it.
+                session = null;
+            }
+            CashSession loadedSession = session;
+            String loadedOperator = operator;
+            Platform.runLater(() -> showContext(loadedSession, loadedOperator));
+        });
+    }
+
+    /** The shell calls this when the screen is shown, so a session closed in Cash shows. */
+    public void refreshContext() {
+        loadContext();
+    }
+
+    private void showContext(CashSession session, String operator) {
+        contextSession = session;
+        contextOperator = operator;
+        List<String> parts = new ArrayList<>();
+        if (session == null) {
+            parts.add(strings.text("pos.context.sessionNone"));
+        } else {
+            parts.add(String.format(strings.text("pos.context.date"), session.businessDate()));
+            parts.add(String.format(strings.text("pos.context.sessionOpen"),
+                    timeOf(session.openedAt())));
+        }
+        if (operator != null && !operator.isBlank()) {
+            parts.add(String.format(strings.text("pos.context.operator"), operator));
+        }
+        contextLine.setText(String.join(" \u00B7 ", parts));
+        contextLine.setVisible(true);
+        contextLine.setManaged(true);
+    }
+
+    private static String timeOf(String openedAt) {
+        try {
+            return OffsetDateTime.parse(openedAt).format(TIME);
+        } catch (RuntimeException unexpected) {
+            return openedAt;
+        }
     }
 
     private Node body() {
@@ -489,6 +556,9 @@ public final class PosView extends BorderPane {
         if (errorKey != null) {
             errorLabel.setText(strings.text(errorKey));
         }
+        if (contextLine.isVisible()) {
+            showContext(contextSession, contextOperator);
+        }
         refreshCart();
     }
 
@@ -550,6 +620,7 @@ public final class PosView extends BorderPane {
             worker.submit(() -> {
                 try {
                     cash.open(paisa);
+                    loadContext();
                     Platform.runLater(() -> submitSave(lines, chosen));
                 } catch (RuntimeException failure) {
                     Platform.runLater(() -> {

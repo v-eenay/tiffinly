@@ -14,6 +14,7 @@ import com.progyan.tiffinly.ui.component.Dialogs;
 import com.progyan.tiffinly.ui.component.EmptyState;
 import com.progyan.tiffinly.ui.component.PaymentDialog;
 import com.progyan.tiffinly.ui.component.RefundDialog;
+import com.progyan.tiffinly.ui.component.Skeleton;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.icons.Icon;
 import com.progyan.tiffinly.ui.icons.Lucide;
@@ -102,6 +103,8 @@ public final class OrdersView extends BorderPane {
     private OrderStatus filter;
     private String selectedId;
     private boolean busy;
+    private boolean loadedOnce;
+    private boolean loadFailed;
 
     public OrdersView(Strings strings, OrderService orders, PaymentService payments,
                       PrintService printService, AnnouncementService announcements,
@@ -142,15 +145,24 @@ public final class OrdersView extends BorderPane {
 
     /** Reads the active orders again; the shell calls this when the screen is shown. */
     public void refresh() {
+        if (!loadedOnce) {
+            table.setPlaceholder(Skeleton.rows(6));
+        }
         worker.submit(() -> {
             try {
                 List<Order> active = orders.activeOrders();
                 Platform.runLater(() -> {
                     loaded = active;
+                    loadedOnce = true;
+                    loadFailed = false;
                     render();
                 });
             } catch (RuntimeException failure) {
-                Platform.runLater(() -> notifyUser(strings.text("orders.error.load")));
+                Platform.runLater(() -> {
+                    loadFailed = true;
+                    notifyUser(strings.text("orders.error.load"));
+                    render();
+                });
             }
         });
     }
@@ -424,6 +436,19 @@ public final class OrdersView extends BorderPane {
     }
 
     private Node placeholder() {
+        // The first read owns the space; a failed read offers the next action.
+        if (loadFailed) {
+            Button retry = new Button(strings.text("common.retry"));
+            retry.getStyleClass().addAll("button", "orders-retry");
+            retry.setOnAction(event -> refresh());
+            EmptyState failed = new EmptyState(strings, Icon.CLIPBOARD_LIST,
+                    "orders.load.failedTitle", "orders.error.load", retry);
+            failed.setPrefHeight(240);
+            return failed;
+        }
+        if (!loadedOnce) {
+            return Skeleton.rows(6);
+        }
         boolean anyActive = !loaded.isEmpty();
         Node action = null;
         if (anyActive && (filter != null || !search.getText().isBlank())) {
@@ -485,6 +510,13 @@ public final class OrdersView extends BorderPane {
     }
 
     // --- printing and announcing ----------------------------------------------
+
+    /** Ctrl+P on this screen: reprint the selected order, if there is one. */
+    public void reprintFromKeyboard() {
+        if (selectedOrder() != null) {
+            reprintSelected();
+        }
+    }
 
     private void reprintSelected() {
         Order order = selectedOrder();

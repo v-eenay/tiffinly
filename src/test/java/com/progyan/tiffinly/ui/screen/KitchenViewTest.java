@@ -2,6 +2,7 @@ package com.progyan.tiffinly.ui.screen;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
@@ -87,6 +88,27 @@ class KitchenViewTest {
         awaitFx("the empty state loads", () -> view.lookupAll(".empty-title").stream()
                 .map(node -> ((javafx.scene.control.Label) node).getText())
                 .anyMatch("Kitchen is clear"::equals));
+    }
+
+    @Test
+    void aFailedReadShowsAReasonAndARetryThatWorks() throws Exception {
+        OrderService orders = mock(OrderService.class);
+        org.mockito.Mockito.doThrow(new IllegalStateException("database is locked"))
+                .when(orders).activeOrders();
+
+        KitchenView view = open(orders);
+
+        awaitFx("the failure names the reason", () -> view.lookup(".kitchen-retry") != null
+                && view.lookup(".kitchen-retry").isVisible());
+        awaitFx("the icon state replaces the cards", () -> view.lookupAll(".empty-title").stream()
+                .map(node -> ((javafx.scene.control.Label) node).getText())
+                .anyMatch("Kitchen did not load"::equals));
+
+        org.mockito.Mockito.doReturn(List.of(order("o1", 1, OrderStatus.PENDING)))
+                .when(orders).activeOrders();
+        onFx(() -> ((Button) view.lookup(".kitchen-retry")).fire());
+
+        awaitFx("the retry loads the cards", () -> view.lookupAll(".kitchen-card").size() == 1);
     }
 
     private static String subtitle(KitchenView view) {

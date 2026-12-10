@@ -176,6 +176,9 @@ public final class Shell {
         if (exists && view instanceof KitchenView kitchen) {
             kitchen.refresh();
         }
+        if (exists && view instanceof PosView pos) {
+            pos.refreshContext();
+        }
         current = id;
         Motion.fadeIn(content);
         notifyTitle();
@@ -184,7 +187,8 @@ public final class Shell {
     /**
      * Ctrl+1..Ctrl+7 select the seven screens, Ctrl+F focuses the Orders search, and
      * the POS keys work while it is on screen: Ctrl+Enter saves, F1-F5 pick a payment
-     * mode, digits/Esc follow the POS quantity rule.
+     * mode, digits/Esc follow the POS quantity rule. Orders adds Ctrl+P for a reprint
+     * and Ctrl+R for the announcement.
      */
     public void installShortcuts(Scene scene) {
         for (ViewId id : ViewId.values()) {
@@ -203,6 +207,12 @@ public final class Shell {
         scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+R"), () -> {
             if (current == ViewId.ORDERS && views.get(ViewId.ORDERS) instanceof OrdersView orders) {
                 orders.announceFromKeyboard();
+            }
+        });
+        // Ctrl+P reprints the selected order; reprint is a new print job.
+        scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+P"), () -> {
+            if (current == ViewId.ORDERS && views.get(ViewId.ORDERS) instanceof OrdersView orders) {
+                orders.reprintFromKeyboard();
             }
         });
         PaymentChoice[] choices = PaymentChoice.values();

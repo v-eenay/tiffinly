@@ -5,6 +5,7 @@ import com.progyan.tiffinly.orders.OrderException;
 import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.orders.OrderStatus;
 import com.progyan.tiffinly.ui.component.EmptyState;
+import com.progyan.tiffinly.ui.component.Skeleton;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.icons.Icon;
 import java.util.Comparator;
@@ -53,8 +54,11 @@ public final class KitchenView extends BorderPane {
     private final TilePane grid = new TilePane();
     private final Label context = new Label();
     private final Label error = new Label();
+    private final Button retry = new Button();
+    private final Skeleton skeleton = Skeleton.cards(3);
 
     private List<Order> loaded = List.of();
+    private boolean loading = true;
     private final BooleanProperty busy = new SimpleBooleanProperty(false);
 
     public KitchenView(Strings strings, OrderService orders) {
@@ -83,11 +87,16 @@ public final class KitchenView extends BorderPane {
                         .toList();
                 Platform.runLater(() -> {
                     loaded = waiting;
+                    loading = false;
                     clearError();
                     render();
                 });
             } catch (RuntimeException failure) {
-                Platform.runLater(() -> showError("orders.error.load"));
+                Platform.runLater(() -> {
+                    loading = false;
+                    showError("orders.error.load");
+                    render();
+                });
             }
         });
     }
@@ -103,7 +112,13 @@ public final class KitchenView extends BorderPane {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox header = new HBox(10, heading, spacer);
+        retry.textProperty().bind(strings.bind("common.retry"));
+        retry.getStyleClass().addAll("button", "kitchen-retry");
+        retry.setVisible(false);
+        retry.setManaged(false);
+        retry.setOnAction(event -> refresh());
+
+        HBox header = new HBox(10, heading, spacer, retry);
         header.getStyleClass().add("view-header");
         header.setAlignment(Pos.CENTER_LEFT);
 
@@ -148,6 +163,16 @@ public final class KitchenView extends BorderPane {
     private void render() {
         context.setText(String.format(strings.text("kitchen.context"), loaded.size()));
 
+        if (loading) {
+            grid.setPrefColumns(3);
+            grid.getChildren().setAll(skeleton);
+            return;
+        }
+        if (loaded.isEmpty() && error.isVisible()) {
+            grid.getChildren().setAll(new EmptyState(strings, Icon.CHEF_HAT,
+                    "kitchen.load.failedTitle", "orders.error.load"));
+            return;
+        }
         if (loaded.isEmpty()) {
             grid.getChildren().setAll(new EmptyState(strings, Icon.CHEF_HAT,
                     "kitchen.emptyTitle", "kitchen.empty"));
@@ -247,11 +272,15 @@ public final class KitchenView extends BorderPane {
         error.setText(strings.text(key));
         error.setVisible(true);
         error.setManaged(true);
+        retry.setVisible(true);
+        retry.setManaged(true);
     }
 
     private void clearError() {
         error.setVisible(false);
         error.setManaged(false);
+        retry.setVisible(false);
+        retry.setManaged(false);
     }
 
     private static String tokenLabel(Order order) {

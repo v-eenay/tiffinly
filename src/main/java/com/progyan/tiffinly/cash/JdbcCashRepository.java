@@ -61,6 +61,11 @@ class JdbcCashRepository {
                 id, branchId, businessDate.toString(), openedAt, openedBy, openingFloatPaisa);
     }
 
+    /** The display name of a user; the POS header shows the seeded operator. */
+    String userName(String userId) {
+        return jdbc.queryForObject("SELECT name FROM users WHERE id = ?", String.class, userId);
+    }
+
     /** Cash payments recorded in this session; digital methods are excluded. */
     long cashIn(String sessionId, String branchId) {
         return jdbc.queryForObject(

@@ -209,6 +209,24 @@ class OrdersViewTest {
     }
 
     @Test
+    void aFailedLoadOffersARetryThatReadsTheListAgain() throws Exception {
+        OrderService orders = mock(OrderService.class);
+        org.mockito.Mockito.doThrow(new IllegalStateException("database is locked"))
+                .when(orders).activeOrders();
+
+        OrdersView view = open(orders, mock(PaymentService.class));
+
+        awaitFx("the failure lands", () -> emptyText(view).equals("Orders did not load"));
+
+        org.mockito.Mockito.doReturn(
+                List.of(order("o1", 1, OrderStatus.PENDING, PaymentStatus.PAID)))
+                .when(orders).activeOrders();
+        onFx(() -> ((Button) retryOf(view)).fire());
+
+        awaitFx("the retry loads the list", () -> table(view).getItems().size() == 1);
+    }
+
+    @Test
     void showsAPersistentBannerWhenAPrintFailed() throws Exception {
         PrintService printService = mock(PrintService.class);
         when(printService.hasFailures()).thenReturn(true);
@@ -224,6 +242,27 @@ class OrdersViewTest {
             assertTrue(banner.isVisible(), "the failure banner stays on screen");
             assertTrue(banner.getText().contains("2"), banner.getText());
         });
+    }
+
+    @Test
+    void ctrlPQueuesTheReprintOfTheSelectedOrder() throws Exception {
+        PrintService printService = mock(PrintService.class);
+        Order order = order("o1", 1, OrderStatus.READY, PaymentStatus.PAID);
+        OrderService orders = mock(OrderService.class);
+        when(orders.activeOrders()).thenReturn(List.of(order));
+
+        OrdersView view = open(orders, mock(PaymentService.class), printService,
+                mock(AnnouncementService.class));
+        awaitFx("the order loads", () -> table(view).getItems().size() == 1);
+
+        onFx(() -> {
+            view.reprintFromKeyboard();
+            table(view).getSelectionModel().select(0);
+            view.reprintFromKeyboard();
+        });
+
+        verify(printService, timeout(2000)).reprint("o1");
+        verify(printService, org.mockito.Mockito.times(1)).reprint("o1");
     }
 
     @Test
@@ -262,10 +301,18 @@ class OrdersViewTest {
         return "%03d".formatted(((Order) order).tokenNo());
     }
 
-    private static String emptyText(OrdersView view) {
+    private static javafx.scene.Node retryOf(OrdersView view) {
         javafx.scene.layout.VBox box =
                 (javafx.scene.layout.VBox) table(view).getPlaceholder();
-        return ((Label) box.lookup(".empty-title")).getText();
+        return box.lookup(".orders-retry");
+    }
+
+    private static String emptyText(OrdersView view) {
+        if (!(table(view).getPlaceholder() instanceof javafx.scene.layout.VBox box)) {
+            return "";
+        }
+        Label title = (Label) box.lookup(".empty-title");
+        return title == null ? "" : title.getText();
     }
 
     private static String noticeText(OrdersView view) {

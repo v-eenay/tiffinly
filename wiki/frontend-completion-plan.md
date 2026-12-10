@@ -22,31 +22,24 @@ business rule.
 | Orders: list, filter, search, ready/complete/cancel, pay, refund, reprint, announce | Real | `OrdersView` calls `OrderService`, `PaymentService`, `PrintService`, `AnnouncementService`; `OrdersViewTest`, `OrdersViewServicesTest` |
 | Kitchen cards and actions | Real | `KitchenView` calls `OrderService`; `KitchenViewTest` |
 | Customer ready board | Real | `ReadyBoardState` from committed events; `ReadyBoardStateTest` |
-| Reports: presets, KPIs, payment table, top items, CSV | **Sample** | `ReportsView` aggregates `DemoStore` |
+| Reports: presets, KPIs, payment table, top items, CSV | Real | `ReportService` and `ReportsView`; `ReportServiceTest` |
 | Printer queue, receipt formatter, reprint, test print, failure banner | Real | `hardware.printer`, `PrintQueueTest`, `ReceiptFormatterTest` |
 | Announce token | Real queue and wording; OS speech unverified | `hardware.audio`, `AnnouncementServiceTest` |
-| Customer display control | **Missing** | Disabled in `SettingsView` |
+| Customer display control | Real | `SettingsView` screen choice and `BoardWindow`; real monitor unverified |
 | Pay and refund in Orders | Real | `PaymentDialog`, `RefundDialog`, `PaymentService` |
-| Test print, test announcement, test display | **Missing** | Disabled in `SettingsView` |
-| Backup now, restore, retention | **Missing** | Disabled in `SettingsView` |
+| Test print, test announcement, test display | Real | `SettingsView`; devices unverified |
+| Backup now, restore, retention | Real | `backup/BackupService`; `BackupServiceTest` |
 | Printer integration | Real (file gateway; device unverified) | `PrinterGateway`, `PrintServiceImpl` |
 | Audio integration | Real on Windows (SAPI in a child process); a log file elsewhere | `hardware/audio` |
 | Display integration | **Missing** | `hardware/display` has only `package-info` |
 | Orders and tokens (create, status machine, daily tokens) | Real | `OrderService`, `TokenService`, `OrderServiceTest` |
 | Payment and refund ledger (pay, full refund, cash nets) | Real | `PaymentService`, `PaymentServiceTest` |
-| Report queries | **Missing** | `reports/` has only `package-info` |
+| Report queries | Real | `reports/JdbcReportQueries`, `ReportService` |
 
-The database schema for orders, items, status history, payments, refunds, print jobs
-and audit already exists. The missing part is the service and repository layer, plus
-the screens that call it.
-
-**Verdict.** The front end is not "almost done". Menu, Cash, Settings and the shell
-run on real services. POS shows the real catalogue but saves to the demo file.
-Orders, Kitchen, Reports and the customer board read the demo file only. The money
-path — save, pay, refund, print, report — has no service yet. A proper front end
-cannot be finished before those services exist. The plan below therefore pairs the
-small backend slices that unblock a screen with the UI work, and keeps each backend
-exit gate from [testing and build](testing-and-build.md).
+**Verdict (updated after P9).** Every screen and the customer board read and write
+real services. The demo layer is gone: no `ui/demo` class and no `ui.demo` key.
+The remaining risk is hardware: no real printer, speaker or second monitor has been
+tried, and the FileChooser dialogs are not driven in a test.
 
 ## Work packages
 
@@ -233,6 +226,18 @@ order and shows the banner; search finds by token and order number after a resta
   Kitchen, mark ready, see and hear the board, pay the unpaid order, refund it,
   reprint, close the session with the right expected cash, read the reports, restart
   and find the same data.
+- **Part done 2026-12-10.** `ui/demo` and `DemoStoreTest` are deleted, and `ui.demo`
+  left both bundles; `TiffinlyApplication` already built every view from real beans.
+  Each async read now has one loading pattern (a `Skeleton` in the POS grid, the
+  Orders table, the Kitchen grid and the Cash body) and one failure pattern with a
+  Retry action on Orders, Kitchen, Cash, Menu and POS. Orders and Kitchen no longer
+  show an empty state before their first read lands. The POS header shows the
+  business date, the session state and the operator (V-53), read from `CashService`
+  and refreshed when the screen is shown again. Settings shows an unsaved marker
+  beside Save, and it clears on save. `Ctrl+P` reprints the selected order and
+  `Ctrl+R` announces it; Settings lists both. All new text is in both bundles.
+  Unverified: the final walkthrough on the real database has not been run; 173 tests
+  pass, and the 16 changed POS and Settings baselines were regenerated.
 
 ### P10. Gates and evidence
 
