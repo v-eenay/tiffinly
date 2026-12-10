@@ -22,6 +22,7 @@ import com.progyan.tiffinly.settings.SettingsSnapshot;
 import com.progyan.tiffinly.ui.demo.DemoOrder;
 import com.progyan.tiffinly.ui.demo.DemoPayment;
 import com.progyan.tiffinly.ui.demo.DemoStatus;
+import com.progyan.tiffinly.ui.board.ReadyBoardState;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.shell.Shell;
@@ -277,8 +278,8 @@ class AccessibilityTest {
             demo.adjust(MOMO, 1);
             shell[0] = new Shell(new Strings(Locale.ENGLISH), menuService(), cashService(),
                     mock(OrderService.class), mock(PaymentService.class),
-                    mock(PrintService.class), mock(AnnouncementService.class), demo,
-                    settingsService());
+                    mock(PrintService.class), mock(AnnouncementService.class),
+                    new ReadyBoardState(), demo, settingsService());
             scene[0] = new Scene(shell[0].node(), 1024, 700);
             scene[0].getStylesheets().add(
                     AccessibilityTest.class.getResource("/ui/app.css").toExternalForm());

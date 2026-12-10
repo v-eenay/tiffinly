@@ -1,20 +1,22 @@
 package com.progyan.tiffinly.ui.board;
 
-import com.progyan.tiffinly.ui.demo.DemoOrder;
-import com.progyan.tiffinly.ui.demo.DemoStatus;
-import com.progyan.tiffinly.ui.demo.DemoStore;
+import com.progyan.tiffinly.orders.Order;
+import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.motion.Motion;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
@@ -27,16 +29,16 @@ import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.Duration;
-import java.util.function.IntSupplier;
-import java.util.function.Supplier;
 
 /**
  * The customer ready board: the newest ready tokens on their own stage.
  *
  * <p>Full-screen on a second monitor when one exists; with a single monitor it
  * opens as a resizable window on the available screen, so it never blocks POS.
- * A token that becomes ready while the board is open is highlighted for ten
- * seconds. Everything is demo state, marked as such.
+ * Tokens come from {@link ReadyBoardState}, which is filled from one database read
+ * and then only from committed status events. A token that becomes ready while the
+ * board is open is highlighted for ten seconds. The limit is the display count from
+ * Settings.
  */
 public final class BoardWindow {
 
@@ -44,29 +46,36 @@ public final class BoardWindow {
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
 
     private final Strings strings;
-    private final DemoStore demo;
+    private final OrderService orders;
+    private final ReadyBoardState state;
     private final IntSupplier displayLimit;
     private final Supplier<String> branchName;
     private final TilePane tokens = new TilePane();
     private final Label empty = new Label();
     private final Map<String, Long> highlightUntil = new HashMap<>();
+    private final Map<String, Label> shown = new HashMap<>();
     private final Timeline ticker;
+    private final ExecutorService loader = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "board-loader");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private Stage stage;
     private VBox root;
     private Label clock;
-    private Set<String> knownReady = new HashSet<>();
+    private List<String> shownOrder = List.of();
     private boolean firstRender = true;
 
-    public BoardWindow(Strings strings, DemoStore demo, IntSupplier displayLimit,
-                       Supplier<String> branchName) {
+    public BoardWindow(Strings strings, OrderService orders, ReadyBoardState state,
+                       IntSupplier displayLimit, Supplier<String> branchName) {
         this.strings = strings;
-        this.demo = demo;
+        this.orders = orders;
+        this.state = state;
         this.displayLimit = displayLimit;
         this.branchName = branchName;
 
         tokens.getStyleClass().add("board-tokens");
-        tokens.setPrefColumns(3);
         tokens.setHgap(22);
         tokens.setVgap(22);
         tokens.setAlignment(Pos.CENTER);
@@ -83,21 +92,9 @@ public final class BoardWindow {
         }));
         ticker.setCycleCount(Timeline.INDEFINITE);
 
-        demo.addListener(() -> {
-            if (stage != null && stage.isShowing()) {
-                render();
-            }
-        });
+        // Events arrive on the thread that committed the change; the board redraws on FX.
+        state.addListener(() -> Platform.runLater(this::render));
         strings.localeProperty().addListener((observable, previous, current) -> render());
-    }
-
-    /** Ready orders newest first, capped at the display limit. */
-    static List<DemoOrder> readyOrders(DemoStore demo, int limit) {
-        return demo.orders().stream()
-                .filter(order -> order.status() == DemoStatus.READY)
-                .sorted(Comparator.comparingInt(DemoOrder::token).reversed())
-                .limit(limit)
-                .toList();
     }
 
     /** Open the board, or bring it back to the front when it is already showing. */
@@ -105,6 +102,7 @@ public final class BoardWindow {
         if (stage == null) {
             build(owner);
         }
+        refresh();
         render();
         if (!stage.isShowing()) {
             boolean fullScreen = place(owner);
@@ -126,6 +124,25 @@ public final class BoardWindow {
         }
     }
 
+    /** Reads the ready orders again; the board is rebuilt after a restart this way. */
+    private void refresh() {
+        loader.submit(() -> {
+            // A snapshot read that races an event is dropped and read again.
+            for (int attempt = 0; attempt < 3; attempt++) {
+                long revision = state.revision();
+                List<Order> active;
+                try {
+                    active = orders.activeOrders();
+                } catch (RuntimeException failure) {
+                    return;
+                }
+                if (state.seed(revision, active)) {
+                    return;
+                }
+            }
+        });
+    }
+
     private void build(Window owner) {
         Label branch = new Label(branchName.get());
         branch.getStyleClass().add("board-branch");
@@ -143,12 +160,7 @@ public final class BoardWindow {
         clock.setMinWidth(Region.USE_PREF_SIZE);
         updateClock();
 
-        Label chip = new Label();
-        chip.textProperty().bind(strings.bind("ui.demo"));
-        chip.accessibleTextProperty().bind(chip.textProperty());
-        chip.getStyleClass().add("chip");
-
-        HBox header = new HBox(16, branch, title, chip, clock);
+        HBox header = new HBox(16, branch, title, clock);
         header.setAlignment(Pos.CENTER);
 
         Label collect = new Label();
@@ -232,30 +244,70 @@ public final class BoardWindow {
         }
     }
 
+    /**
+     * Paints the visible tokens. The one-second tick only adds what changed, so a
+     * board that runs all day does not rebuild its labels every second.
+     */
     private void render() {
-        List<DemoOrder> ready = readyOrders(demo, Math.max(1, displayLimit.getAsInt()));
+        int limit = Math.max(1, displayLimit.getAsInt());
+        // The whole ready set, not only the visible part, so a token that was hidden
+        // by a lower limit does not flash when the limit grows.
+        List<ReadyBoardState.Token> all = state.visible(Integer.MAX_VALUE);
+        List<ReadyBoardState.Token> ready = all.subList(0, Math.min(limit, all.size()));
         long now = System.currentTimeMillis();
-        Set<String> current = new HashSet<>();
-        for (DemoOrder order : ready) {
-            current.add(order.id());
-            if (!firstRender && !knownReady.contains(order.id())) {
-                highlightUntil.put(order.id(), now + HIGHLIGHT_MILLIS);
-            }
-        }
-        knownReady = current;
-        firstRender = false;
-        highlightUntil.values().removeIf(until -> until <= now);
+        List<String> order = ready.stream().map(ReadyBoardState.Token::orderId).toList();
 
-        tokens.getChildren().setAll(ready.stream().map(order -> token(order, now)).toList());
+        boolean first = firstRender;
+        firstRender = false;
+        if (!order.equals(shownOrder)) {
+            if (!first) {
+                for (String id : order) {
+                    if (!shownOrder.contains(id)) {
+                        highlightUntil.put(id, now + HIGHLIGHT_MILLIS);
+                    }
+                }
+            }
+            shownOrder = order;
+            repaint(ready, now);
+        }
+        expireHighlights(now);
+
         boolean isEmpty = ready.isEmpty();
         empty.setVisible(isEmpty);
         empty.setManaged(isEmpty);
     }
 
-    private Label token(DemoOrder order, long now) {
-        Label label = new Label(order.tokenLabel());
+    private void repaint(List<ReadyBoardState.Token> ready, long now) {
+        int count = ready.size();
+        // Squarish grid: three tokens in one row, twelve in four columns of three.
+        tokens.setPrefColumns(count <= 3 ? Math.max(1, count)
+                : (int) Math.ceil(Math.sqrt(count)));
+
+        shown.clear();
+        List<Label> labels = new ArrayList<>(count);
+        for (ReadyBoardState.Token token : ready) {
+            Label label = token(token, now);
+            shown.put(token.orderId(), label);
+            labels.add(label);
+        }
+        tokens.getChildren().setAll(labels);
+    }
+
+    /** The tint leaves a token when its ten seconds run out, without a repaint. */
+    private void expireHighlights(long now) {
+        highlightUntil.values().removeIf(until -> until <= now);
+        for (Map.Entry<String, Label> entry : shown.entrySet()) {
+            if (!highlightUntil.containsKey(entry.getKey())
+                    && entry.getValue().getStyleClass().contains("board-token-new")) {
+                entry.getValue().getStyleClass().remove("board-token-new");
+            }
+        }
+    }
+
+    private Label token(ReadyBoardState.Token token, long now) {
+        Label label = new Label("%03d".formatted(token.tokenNo()));
         label.getStyleClass().addAll("board-token", "mono");
-        Long until = highlightUntil.get(order.id());
+        Long until = highlightUntil.get(token.orderId());
         if (until != null && until > now) {
             label.getStyleClass().add("board-token-new");
             Motion.highlight(label);

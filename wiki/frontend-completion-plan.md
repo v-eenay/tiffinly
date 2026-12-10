@@ -20,8 +20,8 @@ business rule.
 | POS catalogue, cart, save and token | Real menu and orders; cart is UI state | `PosView`, `CartModel` |
 | POS save, token feedback | Real | `PosView` calls `OrderService` and `PaymentService`; `PosViewTest` |
 | Orders: list, filter, search, ready/complete/cancel, pay, refund, reprint, announce | Real | `OrdersView` calls `OrderService`, `PaymentService`, `PrintService`, `AnnouncementService`; `OrdersViewTest`, `OrdersViewServicesTest` |
-| Kitchen cards and actions | **Sample** | `KitchenView` reads `DemoStore` |
-| Customer ready board | **Sample** | `BoardWindow` reads `DemoStore` |
+| Kitchen cards and actions | Real | `KitchenView` calls `OrderService`; `KitchenViewTest` |
+| Customer ready board | Real | `ReadyBoardState` from committed events; `ReadyBoardStateTest` |
 | Reports: presets, KPIs, payment table, top items, CSV | **Sample** | `ReportsView` aggregates `DemoStore` |
 | Printer queue, receipt formatter, reprint, test print, failure banner | Real | `hardware.printer`, `PrintQueueTest`, `ReceiptFormatterTest` |
 | Announce token | Real queue and wording; OS speech unverified | `hardware.audio`, `AnnouncementServiceTest` |
@@ -156,6 +156,16 @@ order and shows the banner; search finds by token and order number after a resta
 - Exit test: start the app with ready rows and see them; a late snapshot cannot
   overwrite a newer event; the hidden-older-token case is right; a missing second
   screen warns and keeps POS usable; an announcement failure is a small warning.
+- **Part done 2026-12-10.** Kitchen reads `OrderService.activeOrders()` and moves
+  each card with one guarded `changeStatus`, then reads again; rejected moves show a
+  short reason. The board renders `ReadyBoardState`: ready tokens newest first, capped
+  by `display_max_tokens`, filled once from the database and then only from
+  `OrderStatusChanged` after commit. A read that raced an event is dropped and read
+  again. A ready token is highlighted for ten seconds. The automatic announcement
+  moved to `hardware.audio.OrderReadyAnnouncer`, which speaks only when
+  `announce_auto` is on; `OrderReadyAnnouncerTest` proves it and the board update in
+  one run. Still open: the Settings screen picker for the display and removing the
+  last demo data (P9). A real second monitor is not tested.
 
 ### P7. Reports from real queries
 

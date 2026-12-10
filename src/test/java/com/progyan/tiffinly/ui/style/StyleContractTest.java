@@ -17,6 +17,7 @@ import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.settings.SettingsSnapshot;
+import com.progyan.tiffinly.ui.board.ReadyBoardState;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.shell.Shell;
@@ -85,7 +86,7 @@ class StyleContractTest {
             shell[0] = new Shell(new Strings(Locale.ENGLISH), menuService(), cashService(),
                     mock(OrderService.class), mock(PaymentService.class),
                     mock(PrintService.class), mock(AnnouncementService.class),
-                    demoStore(), settingsService());
+                    new ReadyBoardState(), demoStore(), settingsService());
             scene[0] = new Scene(shell[0].node(), 1024, 700);
             scene[0].getStylesheets().add(
                     StyleContractTest.class.getResource("/ui/app.css").toExternalForm());

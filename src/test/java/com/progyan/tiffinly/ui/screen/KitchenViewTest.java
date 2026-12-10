@@ -3,19 +3,20 @@ package com.progyan.tiffinly.ui.screen;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-import com.progyan.tiffinly.menu.MenuItem;
-import com.progyan.tiffinly.ui.demo.DemoOrder;
-import com.progyan.tiffinly.ui.demo.DemoPayment;
-import com.progyan.tiffinly.ui.demo.DemoStatus;
-import com.progyan.tiffinly.ui.demo.DemoStore;
+import com.progyan.tiffinly.orders.Order;
+import com.progyan.tiffinly.orders.OrderLine;
+import com.progyan.tiffinly.orders.OrderService;
+import com.progyan.tiffinly.orders.OrderStatus;
+import com.progyan.tiffinly.orders.PaymentStatus;
 import com.progyan.tiffinly.ui.i18n.Strings;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.Clock;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -26,10 +27,8 @@ import javafx.scene.control.Button;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-/** Kitchen: pending and preparing cards only, with the large actions working on the store. */
+/** Kitchen on the saved orders: waiting cards only, and one guarded action per card. */
 class KitchenViewTest {
-
-    private static final MenuItem MOMO = new MenuItem("i1", "c1", "Veg Momo", 8000, 0, true, false);
 
     @BeforeAll
     static void startToolkit() throws Exception {
@@ -44,52 +43,68 @@ class KitchenViewTest {
     }
 
     @Test
-    void showsPendingAndPreparingCardsAndMovesThemOn() throws Exception {
-        DemoStore demo = store();
-        DemoOrder pending = save(demo, DemoPayment.CASH);
-        DemoOrder preparing = save(demo, DemoPayment.CASH);
-        demo.setStatus(preparing.id(), DemoStatus.PREPARING);
-        DemoOrder ready = save(demo, DemoPayment.CASH);
-        demo.setStatus(ready.id(), DemoStatus.READY);
+    void showsPendingAndPreparingCardsOnly() throws Exception {
+        OrderService orders = mock(OrderService.class);
+        Order pending = order("o1", 1, OrderStatus.PENDING);
+        Order preparing = order("o2", 2, OrderStatus.PREPARING);
+        Order ready = order("o3", 3, OrderStatus.READY);
+        when(orders.activeOrders()).thenReturn(List.of(pending, preparing, ready));
 
-        KitchenView view = open(demo);
+        KitchenView view = open(orders);
 
-        onFx(() -> assertEquals(2, view.lookupAll(".kitchen-card").size(),
+        awaitFx("the waiting cards load", () -> view.lookupAll(".kitchen-card").size() == 2);
+        onFx(() -> assertEquals("2 waiting", subtitle(view),
                 "ready orders leave the kitchen"));
+    }
 
+    @Test
+    void aCardMovesTheOrderOnceAndTheCardLeaves() throws Exception {
+        OrderService orders = mock(OrderService.class);
+        Order pending = order("o1", 1, OrderStatus.PENDING);
+        when(orders.activeOrders()).thenReturn(List.of(pending));
+
+        KitchenView view = open(orders);
+        awaitFx("the pending card loads", () -> view.lookupAll(".kitchen-card").size() == 1);
+
+        // The reload after the action must see the order gone from the waiting list.
+        when(orders.activeOrders()).thenReturn(List.of());
         onFx(() -> {
-            Parent first = (Parent) view.lookupAll(".kitchen-card").iterator().next();
-            ((Button) first.lookup(".kitchen-ready")).fire();
+            Parent card = (Parent) view.lookupAll(".kitchen-card").iterator().next();
+            ((Button) card.lookup(".kitchen-ready")).fire();
         });
 
-        onFx(() -> assertEquals(DemoStatus.READY,
-                demo.order(pending.id()).orElseThrow().status()));
-        awaitFx("the ready card leaves the grid", () -> view.lookupAll(".kitchen-card").size() == 1);
+        verify(orders, timeout(2000)).changeStatus("o1", OrderStatus.PENDING,
+                OrderStatus.READY, null, false);
+        awaitFx("the card leaves after the change", () -> view.lookupAll(".kitchen-card").isEmpty());
     }
 
     @Test
     void anEmptyKitchenSaysWhatToDoNext() throws Exception {
-        KitchenView view = open(store());
-        onFx(() -> assertTrue(view.lookupAll(".empty-title").stream()
+        OrderService orders = mock(OrderService.class);
+        when(orders.activeOrders()).thenReturn(List.of());
+
+        KitchenView view = open(orders);
+        awaitFx("the empty state loads", () -> view.lookupAll(".empty-title").stream()
                 .map(node -> ((javafx.scene.control.Label) node).getText())
-                .anyMatch("Kitchen is clear"::equals)));
+                .anyMatch("Kitchen is clear"::equals));
     }
 
-    private static DemoStore store() throws IOException {
-        Path dir = Files.createDirectories(
-                Path.of("target", "kitchen-test", UUID.randomUUID().toString()));
-        return new DemoStore(dir.resolve("demo-state.tsv"), Clock.systemDefaultZone());
+    private static String subtitle(KitchenView view) {
+        return ((javafx.scene.control.Label) view.lookup(".view-subtitle")).getText();
     }
 
-    private static DemoOrder save(DemoStore demo, DemoPayment payment) {
-        demo.adjust(MOMO, 1);
-        return demo.save("session-1", payment);
+    private static Order order(String id, int token, OrderStatus status) {
+        return new Order(id, LocalDate.of(2026, 12, 10), token,
+                "ORD-20261210-%05d".formatted(token), status, PaymentStatus.PAID, 8000, null,
+                "s1", "2026-12-10T09:00:00+05:45", "2026-12-10T09:00:00+05:45", null, null,
+                null,
+                List.of(new OrderLine(id + "-l1", "i1", "Veg Momo", 8000, 1, 8000)));
     }
 
-    private KitchenView open(DemoStore demo) throws Exception {
+    private KitchenView open(OrderService orders) throws Exception {
         KitchenView[] holder = new KitchenView[1];
         onFx(() -> {
-            KitchenView view = new KitchenView(new Strings(Locale.ENGLISH), demo);
+            KitchenView view = new KitchenView(new Strings(Locale.ENGLISH), orders);
             Scene scene = new Scene(view, 1024, 700);
             scene.getStylesheets().add(
                     KitchenViewTest.class.getResource("/ui/app.css").toExternalForm());

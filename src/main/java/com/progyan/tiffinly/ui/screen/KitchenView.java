@@ -1,14 +1,20 @@
 package com.progyan.tiffinly.ui.screen;
 
+import com.progyan.tiffinly.orders.Order;
+import com.progyan.tiffinly.orders.OrderException;
+import com.progyan.tiffinly.orders.OrderService;
+import com.progyan.tiffinly.orders.OrderStatus;
 import com.progyan.tiffinly.ui.component.EmptyState;
-import com.progyan.tiffinly.ui.demo.DemoOrder;
-import com.progyan.tiffinly.ui.demo.DemoStatus;
-import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.icons.Icon;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import javafx.application.Platform;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -22,11 +28,13 @@ import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
 
 /**
- * Kitchen: large cards for the demo orders that are pending or being prepared, with
+ * Kitchen: large cards for the saved orders that are pending or being prepared, with
  * big Preparing and Ready actions.
  *
- * <p>It reads the same demo store as Orders; the store tells every screen when an
- * action elsewhere changes a card.
+ * <p>Every card action is one guarded status change through {@link OrderService}, run
+ * off the FX thread; the list is read again afterwards, so a stale card can never
+ * move an order the wrong way. A rejected change shows a short reason and the card
+ * takes its real state.
  */
 public final class KitchenView extends BorderPane {
 
@@ -35,21 +43,53 @@ public final class KitchenView extends BorderPane {
     private static final int MAX_COLUMNS = 6;
 
     private final Strings strings;
-    private final DemoStore demo;
+    private final OrderService orders;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "kitchen-screen");
+        thread.setDaemon(true);
+        return thread;
+    });
+
     private final TilePane grid = new TilePane();
     private final Label context = new Label();
+    private final Label error = new Label();
 
-    public KitchenView(Strings strings, DemoStore demo) {
+    private List<Order> loaded = List.of();
+    private final BooleanProperty busy = new SimpleBooleanProperty(false);
+
+    public KitchenView(Strings strings, OrderService orders) {
         this.strings = strings;
-        this.demo = demo;
+        this.orders = orders;
 
         getStyleClass().add("kitchen");
         setTop(header());
         setCenter(scroll());
 
-        demo.addListener(this::render);
         strings.localeProperty().addListener((observable, previous, current) -> render());
-        render();
+        refresh();
+    }
+
+    /** Reads the waiting orders again; the shell calls this when the screen is shown. */
+    public void refresh() {
+        worker.submit(() -> {
+            try {
+                List<Order> waiting = orders.activeOrders().stream()
+                        .filter(order -> order.status() == OrderStatus.PENDING
+                                || order.status() == OrderStatus.PREPARING)
+                        .sorted(Comparator
+                                .comparingInt((Order order) ->
+                                        order.status() == OrderStatus.PENDING ? 0 : 1)
+                                .thenComparingInt(Order::tokenNo))
+                        .toList();
+                Platform.runLater(() -> {
+                    loaded = waiting;
+                    clearError();
+                    render();
+                });
+            } catch (RuntimeException failure) {
+                Platform.runLater(() -> showError("orders.error.load"));
+            }
+        });
     }
 
     private Node header() {
@@ -57,21 +97,23 @@ public final class KitchenView extends BorderPane {
         title.textProperty().bind(strings.bind("nav.kitchen"));
         title.getStyleClass().add("view-title");
 
-        Label chip = new Label();
-        chip.textProperty().bind(strings.bind("ui.demo"));
-        chip.accessibleTextProperty().bind(chip.textProperty());
-        chip.getStyleClass().add("chip");
-
         context.getStyleClass().add("view-subtitle");
         VBox heading = new VBox(2, title, context);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox header = new HBox(10, heading, chip, spacer);
+        HBox header = new HBox(10, heading, spacer);
         header.getStyleClass().add("view-header");
         header.setAlignment(Pos.CENTER_LEFT);
-        return header;
+
+        error.getStyleClass().add("error-text");
+        error.setWrapText(true);
+        error.setVisible(false);
+        error.setManaged(false);
+
+        VBox top = new VBox(6, header, error);
+        return top;
     }
 
     private Node scroll() {
@@ -104,25 +146,19 @@ public final class KitchenView extends BorderPane {
     }
 
     private void render() {
-        List<DemoOrder> orders = demo.orders().stream()
-                .filter(order -> order.status() == DemoStatus.PENDING
-                        || order.status() == DemoStatus.PREPARING)
-                .sorted(Comparator
-                        .comparingInt((DemoOrder order) -> order.status() == DemoStatus.PENDING ? 0 : 1)
-                        .thenComparingInt(DemoOrder::token))
-                .toList();
-        context.setText(String.format(strings.text("kitchen.context"), orders.size()));
+        context.setText(String.format(strings.text("kitchen.context"), loaded.size()));
 
-        if (orders.isEmpty()) {
+        if (loaded.isEmpty()) {
             grid.getChildren().setAll(new EmptyState(strings, Icon.CHEF_HAT,
                     "kitchen.emptyTitle", "kitchen.empty"));
             return;
         }
-        grid.getChildren().setAll(orders.stream().map(this::card).toList());
+        grid.getChildren().setAll(loaded.stream().map(this::card).toList());
+        sizeTiles(grid.getWidth());
     }
 
-    private Node card(DemoOrder order) {
-        Label token = new Label(order.tokenLabel());
+    private Node card(Order order) {
+        Label token = new Label(tokenLabel(order));
         token.getStyleClass().addAll("kitchen-token", "mono");
 
         Label status = new Label(strings.text(
@@ -141,7 +177,7 @@ public final class KitchenView extends BorderPane {
 
         VBox lines = new VBox(4);
         for (var line : order.lines()) {
-            Label row = new Label(line.quantity() + "\u00D7 " + line.name());
+            Label row = new Label(line.quantity() + "\u00D7 " + line.itemName());
             row.getStyleClass().add("kitchen-line");
             row.setWrapText(true);
             row.setMaxWidth(Double.MAX_VALUE);
@@ -152,16 +188,18 @@ public final class KitchenView extends BorderPane {
         preparing.textProperty().bind(strings.bind("kitchen.startPreparing"));
         preparing.getStyleClass().addAll("button", "kitchen-secondary");
         preparing.setMaxWidth(Double.MAX_VALUE);
-        preparing.setOnAction(event -> moveTo(order.id(), DemoStatus.PREPARING));
+        preparing.disableProperty().bind(busy);
+        preparing.setOnAction(event -> move(order, OrderStatus.PREPARING));
 
         Button ready = new Button();
         ready.textProperty().bind(strings.bind("kitchen.ready"));
         ready.getStyleClass().addAll("button", "kitchen-action", "kitchen-ready");
         ready.setMaxWidth(Double.MAX_VALUE);
-        ready.setOnAction(event -> moveTo(order.id(), DemoStatus.READY));
+        ready.disableProperty().bind(busy);
+        ready.setOnAction(event -> move(order, OrderStatus.READY));
 
         VBox actions = new VBox(6, ready);
-        if (order.status() == DemoStatus.PENDING) {
+        if (order.status() == OrderStatus.PENDING) {
             actions.getChildren().addFirst(preparing);
         }
 
@@ -170,12 +208,53 @@ public final class KitchenView extends BorderPane {
         return card;
     }
 
-    private void moveTo(String orderId, DemoStatus next) {
-        try {
-            demo.setStatus(orderId, next);
-        } catch (RuntimeException failure) {
-            // The store refuses transitions the rules do not allow; the next render
-            // shows the order's real status on both screens.
+    /** One guarded change against the state the card shows, then a fresh read. */
+    private void move(Order order, OrderStatus next) {
+        if (busy.get()) {
+            return;
         }
+        busy.set(true);
+        worker.submit(() -> {
+            try {
+                orders.changeStatus(order.id(), order.status(), next, null, false);
+                Platform.runLater(() -> {
+                    busy.set(false);
+                    refresh();
+                });
+            } catch (OrderException rejected) {
+                String key = switch (rejected.reason()) {
+                    case STALE_STATUS -> "orders.error.status";
+                    case NOT_FOUND -> "orders.error.notFound";
+                    case ILLEGAL_TRANSITION -> "orders.error.notAllowed";
+                    default -> "orders.error.generic";
+                };
+                Platform.runLater(() -> {
+                    busy.set(false);
+                    showError(key);
+                    refresh();
+                });
+            } catch (RuntimeException failure) {
+                Platform.runLater(() -> {
+                    busy.set(false);
+                    showError("orders.error.generic");
+                    refresh();
+                });
+            }
+        });
+    }
+
+    private void showError(String key) {
+        error.setText(strings.text(key));
+        error.setVisible(true);
+        error.setManaged(true);
+    }
+
+    private void clearError() {
+        error.setVisible(false);
+        error.setManaged(false);
+    }
+
+    private static String tokenLabel(Order order) {
+        return "%03d".formatted(order.tokenNo());
     }
 }

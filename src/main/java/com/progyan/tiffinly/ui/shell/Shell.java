@@ -9,6 +9,7 @@ import com.progyan.tiffinly.payments.PaymentService;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.PaymentChoice;
 import com.progyan.tiffinly.ui.board.BoardWindow;
+import com.progyan.tiffinly.ui.board.ReadyBoardState;
 import com.progyan.tiffinly.ui.component.BrandMark;
 import com.progyan.tiffinly.ui.component.Dialogs;
 import com.progyan.tiffinly.ui.demo.DemoStore;
@@ -63,6 +64,7 @@ public final class Shell {
     private final PaymentService paymentService;
     private final PrintService printService;
     private final AnnouncementService announcementService;
+    private final ReadyBoardState readyBoard;
     private final DemoStore demoStore;
     private final SettingsService settingsService;
     private final BoardWindow board;
@@ -77,7 +79,7 @@ public final class Shell {
     public Shell(Strings strings, MenuService menuService, CashService cashService,
                  OrderService orderService, PaymentService paymentService,
                  PrintService printService, AnnouncementService announcementService,
-                 DemoStore demoStore, SettingsService settingsService) {
+                 ReadyBoardState readyBoard, DemoStore demoStore, SettingsService settingsService) {
         this.strings = strings;
         this.menuService = menuService;
         this.cashService = cashService;
@@ -85,9 +87,10 @@ public final class Shell {
         this.paymentService = paymentService;
         this.printService = printService;
         this.announcementService = announcementService;
+        this.readyBoard = readyBoard;
         this.demoStore = demoStore;
         this.settingsService = settingsService;
-        this.board = new BoardWindow(strings, demoStore,
+        this.board = new BoardWindow(strings, orderService, readyBoard,
                 () -> settingsService.current().displayMaxTokens(),
                 () -> settingsService.current().businessName());
 
@@ -155,9 +158,13 @@ public final class Shell {
         boolean exists = views.containsKey(id);
         Node view = views.computeIfAbsent(id, this::createView);
         content.getChildren().setAll(view);
-        // A kept screen reads its data again, so a POS save shows up on Orders.
+        // A kept screen reads its data again, so a POS save shows up on Orders and
+        // Kitchen, and a change made elsewhere shows on both.
         if (exists && view instanceof OrdersView orders) {
             orders.refresh();
+        }
+        if (exists && view instanceof KitchenView kitchen) {
+            kitchen.refresh();
         }
         current = id;
         Motion.fadeIn(content);
@@ -217,7 +224,7 @@ public final class Shell {
                     announcementService,
                     PaymentChoice.of(settingsService.current().defaultPaymentMode()).method(),
                     this::showBoard);
-            case KITCHEN -> new KitchenView(strings, demoStore);
+            case KITCHEN -> new KitchenView(strings, orderService);
             case MENU -> new MenuView(strings, menuService);
             case CASH -> new CashView(strings, cashService);
             case REPORTS -> new ReportsView(strings, demoStore);

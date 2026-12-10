@@ -24,6 +24,7 @@ import com.progyan.tiffinly.settings.SettingsSnapshot;
 import com.progyan.tiffinly.ui.demo.DemoOrder;
 import com.progyan.tiffinly.ui.demo.DemoPayment;
 import com.progyan.tiffinly.ui.demo.DemoStatus;
+import com.progyan.tiffinly.ui.board.ReadyBoardState;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.motion.Motion;
@@ -238,8 +239,8 @@ class VisualBaselineTest {
         demo.save("s2", DemoPayment.CASH);
         return new Shell(strings, menuService(), cashService(),
                 orderService(), mock(PaymentService.class),
-                mock(PrintService.class), mock(AnnouncementService.class), demo,
-                settingsService());
+                mock(PrintService.class), mock(AnnouncementService.class),
+                new ReadyBoardState(), demo, settingsService());
     }
 
     /** Orders reads saved orders; three rows keep its baseline meaningful. */

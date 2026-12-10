@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataAccessException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,11 +51,13 @@ public class OrderServiceImpl implements OrderService {
     private final AuditService audit;
     private final AppIdentity identity;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
     private final TransactionTemplate transactions;
 
     OrderServiceImpl(JdbcOrderRepository repository, PaymentLedger paymentLedger,
                      OrderPrintQueue printQueue, TokenService tokens, MenuService menu,
                      CashService cash, AuditService audit, AppIdentity identity, Clock clock,
+                     ApplicationEventPublisher events,
                      PlatformTransactionManager transactionManager) {
         this.repository = repository;
         this.paymentLedger = paymentLedger;
@@ -65,6 +68,7 @@ public class OrderServiceImpl implements OrderService {
         this.audit = audit;
         this.identity = identity;
         this.clock = clock;
+        this.events = events;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
@@ -145,6 +149,10 @@ public class OrderServiceImpl implements OrderService {
             audit.record("ORDER", orderId, "COMPLETE_UNPAID",
                     "total_paisa=" + current.totalPaisa());
         }
+        // Published in the transaction; listeners run only after a successful commit,
+        // so a rejected or rolled-back change never reaches the board or the speaker.
+        events.publishEvent(new OrderStatusChanged(orderId, current.tokenNo(),
+                current.orderNo(), expectedStatus, nextStatus));
         return withLines(repository.find(orderId, branchId)
                 .orElseThrow(() -> new IllegalStateException("the order just updated is missing")));
     }
