@@ -1,6 +1,7 @@
 package com.progyan.tiffinly.ui.shell;
 
 import com.progyan.tiffinly.cash.CashService;
+import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.settings.SettingsService;
@@ -57,6 +58,7 @@ public final class Shell {
     private final MenuService menuService;
     private final CashService cashService;
     private final OrderService orderService;
+    private final PrintService printService;
     private final DemoStore demoStore;
     private final SettingsService settingsService;
     private final BoardWindow board;
@@ -69,12 +71,13 @@ public final class Shell {
     private Consumer<String> titleListener;
 
     public Shell(Strings strings, MenuService menuService, CashService cashService,
-                 OrderService orderService, DemoStore demoStore,
+                 OrderService orderService, PrintService printService, DemoStore demoStore,
                  SettingsService settingsService) {
         this.strings = strings;
         this.menuService = menuService;
         this.cashService = cashService;
         this.orderService = orderService;
+        this.printService = printService;
         this.demoStore = demoStore;
         this.settingsService = settingsService;
         this.board = new BoardWindow(strings, demoStore,
@@ -191,12 +194,13 @@ public final class Shell {
         return switch (id) {
             case POS -> new PosView(strings, menuService, cashService, orderService,
                     settingsService.current().defaultPaymentMode());
-            case ORDERS -> new OrdersView(strings, demoStore, this::showBoard);
+            case ORDERS -> new OrdersView(strings, demoStore, printService, this::showBoard);
             case KITCHEN -> new KitchenView(strings, demoStore);
             case MENU -> new MenuView(strings, menuService);
             case CASH -> new CashView(strings, cashService);
             case REPORTS -> new ReportsView(strings, demoStore);
-            case SETTINGS -> new SettingsView(strings, settingsService, demoStore, this::showBoard);
+            case SETTINGS -> new SettingsView(strings, settingsService, printService,
+                    demoStore, this::showBoard);
         };
     }
 

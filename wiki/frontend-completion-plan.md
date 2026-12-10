@@ -23,11 +23,13 @@ business rule.
 | Kitchen cards and actions | **Sample** | `KitchenView` reads `DemoStore` |
 | Customer ready board | **Sample** | `BoardWindow` reads `DemoStore` |
 | Reports: presets, KPIs, payment table, top items, CSV | **Sample** | `ReportsView` aggregates `DemoStore` |
-| Reprint, announce, print failure | **Missing** | Buttons disabled, `orders.notBuilt` |
+| Printer queue, receipt formatter, reprint, test print, failure banner | Real | `hardware.printer`, `PrintQueueTest`, `ReceiptFormatterTest` |
+| Announce, audio and display | **Missing** | Buttons disabled |
 | Pay and refund in Orders | **Missing** | No action, no dialog, no string |
 | Test print, test announcement, test display | **Missing** | Disabled in `SettingsView` |
 | Backup now, restore, retention | **Missing** | Disabled in `SettingsView` |
-| Printer, audio and display integration | **Missing** | `hardware/*` has only `package-info` |
+| Printer integration | Real (file gateway; device unverified) | `PrinterGateway`, `PrintServiceImpl` |
+| Audio and display integration | **Missing** | `hardware/audio` and `hardware/display` have only `package-info` |
 | Orders and tokens (create, status machine, daily tokens) | Real | `OrderService`, `TokenService`, `OrderServiceTest` |
 | Payment and refund ledger (pay, full refund, cash nets) | Real | `PaymentService`, `PaymentServiceTest` |
 | Report queries | **Missing** | `reports/` has only `package-info` |
@@ -119,6 +121,15 @@ Each package ends with a test that proves it, not with a screenshot alone.
 - Exit test: formatter and encoder tests without a device; injected gateway failure
   leaves the order intact and shows FAILED; restart re-queues PENDING/PRINTING;
   reprint adds a row and never changes the old job.
+- **Done 2026-12-09.** The job row is written in the order transaction through
+  `orders.OrderPrintQueue`; its after-commit event only wakes the single worker.
+  `PrintQueueTest` covers the job made with the order, auto-print off writing none,
+  three failed attempts ending `FAILED` with the order and payment intact, a reprint
+  as a new row, restart re-queueing, and the worker thread. `ReceiptFormatterTest`
+  and `EscPosEncoderTest` run without a device. Orders now has a working Reprint and
+  a persistent failure banner; Settings has a working Test print. The file printer is
+  the only gateway, so the 80mm device, its code page and the cut command are not yet
+  verified; the banner is refreshed by a two-second poll, not by a service callback.
 
 ### P6. Kitchen and the ready board on real orders
 

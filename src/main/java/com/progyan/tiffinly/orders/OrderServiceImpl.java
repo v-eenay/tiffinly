@@ -33,7 +33,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * write, so a failed save rolls the number back and the SQLite lock is taken before
  * the menu reads. A chosen payment is written through {@link PaymentLedger} before
  * that transaction commits, so the order and its payment are always both present or
- * both absent. One retry is allowed for a known-rolled-back {@code SQLITE_BUSY}, as
+ * both absent. The print job is written through {@link OrderPrintQueue} in the same
+ * transaction, and only its after-commit wake reaches the printer. One retry is
+ * allowed for a known-rolled-back {@code SQLITE_BUSY}, as
  * {@code wiki/service-flows.md} requires.
  */
 @Service
@@ -41,6 +43,7 @@ public class OrderServiceImpl implements OrderService {
 
     private final JdbcOrderRepository repository;
     private final PaymentLedger paymentLedger;
+    private final OrderPrintQueue printQueue;
     private final TokenService tokens;
     private final MenuService menu;
     private final CashService cash;
@@ -50,11 +53,12 @@ public class OrderServiceImpl implements OrderService {
     private final TransactionTemplate transactions;
 
     OrderServiceImpl(JdbcOrderRepository repository, PaymentLedger paymentLedger,
-                     TokenService tokens, MenuService menu, CashService cash,
-                     AuditService audit, AppIdentity identity, Clock clock,
+                     OrderPrintQueue printQueue, TokenService tokens, MenuService menu,
+                     CashService cash, AuditService audit, AppIdentity identity, Clock clock,
                      PlatformTransactionManager transactionManager) {
         this.repository = repository;
         this.paymentLedger = paymentLedger;
+        this.printQueue = printQueue;
         this.tokens = tokens;
         this.menu = menu;
         this.cash = cash;
@@ -200,6 +204,9 @@ public class OrderServiceImpl implements OrderService {
             paymentLedger.record(orderId, total, command.paymentMethod(),
                     command.paymentReference(), expectedSession.id());
         }
+        // Same transaction as the order: the worker never sees an order without its job,
+        // and the wake happens only after commit.
+        printQueue.enqueueForOrder(orderId);
         return withLines(repository.find(orderId, branchId)
                 .orElseThrow(() -> new IllegalStateException("the order just inserted is missing")));
     }

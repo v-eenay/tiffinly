@@ -4,7 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.ui.demo.DemoOrder;
 import com.progyan.tiffinly.ui.demo.DemoPayment;
@@ -118,6 +123,39 @@ class OrdersViewTest {
                 "with orders elsewhere, the empty state names the filter as the cause"));
     }
 
+    @Test
+    void showsAPersistentBannerWhenAPrintFailed() throws Exception {
+        PrintService printService = mock(PrintService.class);
+        when(printService.hasFailures()).thenReturn(true);
+        when(printService.failedOrderCount()).thenReturn(2);
+
+        OrdersView view = open(store(), printService);
+
+        onFx(() -> {
+            javafx.scene.control.Label banner =
+                    (javafx.scene.control.Label) view.lookup(".print-banner");
+            assertTrue(banner.isVisible(), "the failure banner stays on screen");
+            assertTrue(banner.getText().contains("2"), banner.getText());
+        });
+    }
+
+    @Test
+    void reprintQueuesAJobForTheSelectedOrder() throws Exception {
+        PrintService printService = mock(PrintService.class);
+        DemoStore demo = store();
+        DemoOrder order = save(demo, DemoPayment.CASH);
+        OrdersView view = open(demo, printService);
+
+        onFx(() -> {
+            table(view).getSelectionModel().select(0);
+            Button reprint = (Button) view.lookup(".reprint-order");
+            assertFalse(reprint.isDisabled(), "a selected order can be reprinted");
+            reprint.fire();
+        });
+
+        verify(printService, timeout(2000)).reprint(order.id());
+    }
+
     private static String emptyText(OrdersView view) {
         javafx.scene.layout.VBox box =
                 (javafx.scene.layout.VBox) table(view).getPlaceholder();
@@ -138,9 +176,14 @@ class OrdersViewTest {
     }
 
     private OrdersView open(DemoStore demo) throws Exception {
+        return open(demo, mock(PrintService.class));
+    }
+
+    private OrdersView open(DemoStore demo, PrintService printService) throws Exception {
         OrdersView[] holder = new OrdersView[1];
         onFx(() -> {
-            OrdersView view = new OrdersView(new Strings(Locale.ENGLISH), demo, () -> {});
+            OrdersView view = new OrdersView(new Strings(Locale.ENGLISH), demo, printService,
+                    () -> {});
             Scene scene = new Scene(view, 1024, 700);
             scene.getStylesheets().add(
                     OrdersViewTest.class.getResource("/ui/app.css").toExternalForm());

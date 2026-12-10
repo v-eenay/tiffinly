@@ -10,6 +10,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
@@ -155,13 +156,55 @@ class SettingsViewTest {
     }
 
     private SettingsView open(Strings strings, SettingsService settings) throws Exception {
+        return open(strings, settings, mock(PrintService.class));
+    }
+
+    @Test
+    void theTestPrintButtonSendsAPageAndReportsTheResult() throws Exception {
+        PrintService printService = mock(PrintService.class);
+        SettingsView view = open(new Strings(Locale.ENGLISH), mockService(), printService);
+
+        onFx(() -> ((Button) view.lookup("#test-print")).fire());
+
+        verify(printService, timeout(2000)).testPrint();
+        onFx(() -> assertEquals("Test print sent to the printer.",
+                ((Label) view.lookup("#settings-status")).getText()));
+    }
+
+    @Test
+    void aFailedTestPrintShowsAShortReason() throws Exception {
+        PrintService printService = mock(PrintService.class);
+        org.mockito.Mockito.doThrow(new com.progyan.tiffinly.hardware.printer.PrinterException("offline"))
+                .when(printService).testPrint();
+        SettingsView view = open(new Strings(Locale.ENGLISH), mockService(), printService);
+
+        onFx(() -> ((Button) view.lookup("#test-print")).fire());
+
+        awaitStatus(view, "The test print failed. Check the printer.");
+    }
+
+    private static void awaitStatus(SettingsView view, String expected) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            String[] text = new String[1];
+            onFx(() -> text[0] = ((Label) view.lookup("#settings-status")).getText());
+            if (expected.equals(text[0])) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        org.junit.jupiter.api.Assertions.fail("status never became: " + expected);
+    }
+
+    private SettingsView open(Strings strings, SettingsService settings,
+                              PrintService printService) throws Exception {
         DemoStore demo = new DemoStore(
                 Files.createDirectories(Path.of("target", "settings-view-test", UUID.randomUUID().toString()))
                         .resolve("demo-state.tsv"),
                 Clock.systemDefaultZone());
         SettingsView[] holder = new SettingsView[1];
         onFx(() -> {
-            SettingsView view = new SettingsView(strings, settings, demo, () -> {});
+            SettingsView view = new SettingsView(strings, settings, printService, demo, () -> {});
             Scene scene = new Scene(view, 1024, 700);
             scene.getStylesheets().add(
                     SettingsViewTest.class.getResource("/ui/app.css").toExternalForm());

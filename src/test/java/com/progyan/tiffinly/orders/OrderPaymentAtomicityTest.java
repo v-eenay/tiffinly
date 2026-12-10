@@ -88,6 +88,7 @@ class OrderPaymentAtomicityTest {
         assertThat(count("SELECT COUNT(*) FROM order_items")).isZero();
         assertThat(count("SELECT COUNT(*) FROM order_status_history")).isZero();
         assertThat(count("SELECT COUNT(*) FROM payments")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM print_jobs")).isZero();
         assertThat(count("SELECT COALESCE(MAX(last_seq), 0) FROM daily_tokens")).isZero();
         assertThat(count("SELECT COUNT(*) FROM audit_logs"
                 + " WHERE entity_type IN ('ORDER', 'PAYMENT')")).isZero();

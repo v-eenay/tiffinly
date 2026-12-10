@@ -1,5 +1,7 @@
 package com.progyan.tiffinly.ui.screen;
 
+import com.progyan.tiffinly.hardware.printer.PrinterException;
+import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsException;
@@ -52,8 +54,9 @@ import javafx.util.StringConverter;
  * mirror, the customer-display control and the demo-data reset.
  *
  * <p>Values load from the service's in-memory snapshot, so opening the screen never
- * reads SQLite on the FX thread; saving runs off it. Hardware, backup and restore
- * actions stay visible but disabled until their features exist.
+ * reads SQLite on the FX thread; saving runs off it. The test print uses the printer
+ * worker's gateway; backup, restore, announcement and display actions stay visible
+ * but disabled until their features exist.
  */
 public final class SettingsView extends BorderPane {
 
@@ -61,6 +64,7 @@ public final class SettingsView extends BorderPane {
 
     private final Strings strings;
     private final SettingsService settings;
+    private final PrintService printService;
     private final DemoStore demo;
     private final Runnable openBoard;
 
@@ -98,9 +102,11 @@ public final class SettingsView extends BorderPane {
     private HBox actionBar;
     private boolean twoColumn;
 
-    public SettingsView(Strings strings, SettingsService settings, DemoStore demo, Runnable openBoard) {
+    public SettingsView(Strings strings, SettingsService settings, PrintService printService,
+                        DemoStore demo, Runnable openBoard) {
         this.strings = strings;
         this.settings = settings;
+        this.printService = printService;
         this.demo = demo;
         this.openBoard = openBoard;
 
@@ -299,10 +305,16 @@ public final class SettingsView extends BorderPane {
         backupKeep.setPrefWidth(110);
         backupKeep.setEditable(false);
 
+        Button testPrint = new Button();
+        testPrint.setId("test-print");
+        testPrint.textProperty().bind(strings.bind("settings.testPrint"));
+        testPrint.getStyleClass().add("button");
+        testPrint.setOnAction(event -> testPrint());
+
         HBox buttons = new HBox(8,
                 disabled("settings.backupNow"),
                 disabled("settings.restore"),
-                disabled("settings.testPrint"),
+                testPrint,
                 disabled("settings.testAnnounce"),
                 disabled("settings.testDisplay"));
         buttons.setAlignment(Pos.CENTER_LEFT);
@@ -336,6 +348,21 @@ public final class SettingsView extends BorderPane {
         actionBar.setAlignment(Pos.CENTER_LEFT);
         actionBar.getStyleClass().add("settings-actions");
         return actionBar;
+    }
+
+    // --- test print -----------------------------------------------------------
+
+    /** The device call runs off the FX thread and reports pass or fail in the status line. */
+    private void testPrint() {
+        showSaved("settings.testPrinting");
+        worker.submit(() -> {
+            try {
+                printService.testPrint();
+                Platform.runLater(() -> showSaved("settings.testPrintOk"));
+            } catch (PrinterException | RuntimeException failure) {
+                Platform.runLater(() -> showError("settings.testPrintFailed"));
+            }
+        });
     }
 
     // --- saving ---------------------------------------------------------------

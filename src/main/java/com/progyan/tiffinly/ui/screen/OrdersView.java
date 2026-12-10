@@ -1,5 +1,6 @@
 package com.progyan.tiffinly.ui.screen;
 
+import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.ui.component.Dialogs;
 import com.progyan.tiffinly.ui.component.EmptyState;
 import com.progyan.tiffinly.ui.demo.DemoException;
@@ -10,11 +11,16 @@ import com.progyan.tiffinly.ui.demo.DemoPayment;
 import com.progyan.tiffinly.ui.demo.DemoStatus;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.ui.i18n.Strings;
+import javafx.animation.KeyFrame;
 import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
+import javafx.application.Platform;
 import javafx.util.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import javafx.beans.property.ReadOnlyStringWrapper;
@@ -49,14 +55,21 @@ import javafx.stage.Window;
  * allow.
  *
  * <p>Complete asks before completing an unpaid order, and cancel requires a reason
- * (the demo keeps no audit history, so the reason is only asked for). Printing and
- * announcements are visibly unavailable until the hardware step.
+ * (the demo keeps no audit history, so the reason is only asked for). Reprint queues
+ * a new print job for the selected order; a persistent banner names failed prints.
+ * Announcements stay visibly unavailable until the ready-board step.
  */
 public final class OrdersView extends BorderPane {
 
     private final Strings strings;
     private final DemoStore demo;
+    private final PrintService printService;
     private final Runnable openBoard;
+    private final ExecutorService printWorker = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "orders-reprint");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private final TextField search = new TextField();
     private final ToggleGroup filterGroup = new ToggleGroup();
@@ -64,6 +77,8 @@ public final class OrdersView extends BorderPane {
     private final Button readyButton = new Button();
     private final Button completeButton = new Button();
     private final Button cancelButton = new Button();
+    private final Button reprintButton = new Button();
+    private final Label printBanner = new Label();
     private final Label context = new Label();
     private final HBox notice = new HBox(8);
     private final Label noticeText = new Label();
@@ -73,9 +88,11 @@ public final class OrdersView extends BorderPane {
     private DemoStatus filter;
     private String selectedId;
 
-    public OrdersView(Strings strings, DemoStore demo, Runnable openBoard) {
+    public OrdersView(Strings strings, DemoStore demo, PrintService printService,
+                      Runnable openBoard) {
         this.strings = strings;
         this.demo = demo;
+        this.printService = printService;
         this.openBoard = openBoard;
 
         getStyleClass().add("orders");
@@ -88,6 +105,12 @@ public final class OrdersView extends BorderPane {
             table.refresh();
             render();
         });
+        // The worker changes the failure count off the FX thread; a cheap poll keeps the
+        // banner honest without binding the view to the printer.
+        Timeline printPoll = new Timeline(
+                new KeyFrame(Duration.seconds(2), event -> refreshPrintBanner()));
+        printPoll.setCycleCount(Timeline.INDEFINITE);
+        printPoll.play();
         render();
     }
 
@@ -107,28 +130,34 @@ public final class OrdersView extends BorderPane {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Button reprint = unavailableButton("orders.reprint", Icon.PRINTER);
-        Button announce = unavailableButton("orders.announce", Icon.VOLUME);
+        reprintButton.textProperty().bind(strings.bind("orders.reprint"));
+        reprintButton.setGraphic(Lucide.icon(Icon.PRINTER, 16));
+        reprintButton.getStyleClass().addAll("button", "reprint-order");
+        reprintButton.setDisable(true);
+        reprintButton.setOnAction(event -> reprintSelected());
+
+        Button announce = unavailableButton("orders.announce", Icon.VOLUME,
+                "orders.announceNote");
         Button board = new Button();
         board.textProperty().bind(strings.bind("board.open"));
         board.setGraphic(Lucide.icon(Icon.MONITOR, 16));
         board.getStyleClass().add("button");
         board.setOnAction(event -> openBoard.run());
 
-        HBox header = new HBox(10, heading, chip, spacer, reprint, announce, board);
+        HBox header = new HBox(10, heading, chip, spacer, reprintButton, announce, board);
         header.getStyleClass().add("view-header");
         header.setAlignment(Pos.CENTER_LEFT);
         return header;
     }
 
-    private Button unavailableButton(String key, Icon icon) {
+    private Button unavailableButton(String key, Icon icon, String noteKey) {
         Button button = new Button();
         button.textProperty().bind(strings.bind(key));
         button.setGraphic(Lucide.icon(icon, 16));
         button.getStyleClass().add("button");
         button.setDisable(true);
         Tooltip note = new Tooltip();
-        note.textProperty().bind(strings.bind("orders.notBuilt"));
+        note.textProperty().bind(strings.bind(noteKey));
         button.setTooltip(note);
         return button;
     }
@@ -176,11 +205,18 @@ public final class OrdersView extends BorderPane {
         notice.setVisible(false);
         notice.setManaged(false);
 
-        Label hardwareNote = boundLabel("orders.notBuilt", "hint");
+        Label hardwareNote = boundLabel("orders.announceNote", "hint");
         hardwareNote.getStyleClass().add("hardware-note");
         hardwareNote.setWrapText(true);
 
-        VBox body = new VBox(10, hardwareNote, filters, notice, table, actionBar());
+        printBanner.getStyleClass().addAll("notice", "print-banner");
+        printBanner.setMaxWidth(Double.MAX_VALUE);
+        printBanner.setWrapText(true);
+        printBanner.setVisible(false);
+        printBanner.setManaged(false);
+        refreshPrintBanner();
+
+        VBox body = new VBox(10, hardwareNote, printBanner, filters, notice, table, actionBar());
         return body;
     }
 
@@ -332,6 +368,37 @@ public final class OrdersView extends BorderPane {
         readyButton.setDisable(status != DemoStatus.PENDING && status != DemoStatus.PREPARING);
         completeButton.setDisable(status != DemoStatus.READY);
         cancelButton.setDisable(order == null);
+        reprintButton.setDisable(order == null);
+    }
+
+    private void refreshPrintBanner() {
+        boolean failed = printService.hasFailures();
+        printBanner.setVisible(failed);
+        printBanner.setManaged(failed);
+        if (failed) {
+            printBanner.setText(String.format(strings.text("orders.print.failed"),
+                    Math.max(1, printService.failedOrderCount())));
+        }
+    }
+
+    // --- printing -------------------------------------------------------------
+
+    private void reprintSelected() {
+        DemoOrder order = selectedOrder();
+        if (order == null) {
+            return;
+        }
+        printWorker.submit(() -> {
+            String key;
+            try {
+                printService.reprint(order.id());
+                key = "orders.reprintDone";
+            } catch (RuntimeException failure) {
+                key = "orders.reprintFailed";
+            }
+            String message = strings.text(key);
+            Platform.runLater(() -> notifyUser(message));
+        });
     }
 
     private DemoOrder selectedOrder() {
@@ -480,6 +547,21 @@ public final class OrdersView extends BorderPane {
     private void hideNotice() {
         notice.setVisible(false);
         notice.setManaged(false);
+    }
+
+    /** A short confirmation with no Undo, used by the reprint action. */
+    private void notifyUser(String message) {
+        noticeText.setText(message);
+        undoButton.setVisible(false);
+        undoButton.setManaged(false);
+        notice.setVisible(true);
+        notice.setManaged(true);
+        if (noticeTimer != null) {
+            noticeTimer.stop();
+        }
+        noticeTimer = new PauseTransition(Duration.seconds(5));
+        noticeTimer.setOnFinished(event -> hideNotice());
+        noticeTimer.play();
     }
 
     private Window owner() {

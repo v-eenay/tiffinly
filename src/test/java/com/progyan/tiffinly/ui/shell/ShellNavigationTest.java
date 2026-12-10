@@ -4,6 +4,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.progyan.tiffinly.cash.CashService;
+import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.menu.Category;
 import com.progyan.tiffinly.ui.demo.DemoStore;
 import com.progyan.tiffinly.menu.MenuItem;
@@ -140,7 +141,7 @@ class ShellNavigationTest {
 
     private static Shell shellWithScene(Strings strings, MenuService menu) {
         Shell shell = new Shell(strings, menu, mock(CashService.class),
-                mock(OrderService.class), demoStore(), settingsService());
+                mock(OrderService.class), mock(PrintService.class), demoStore(), settingsService());
         Scene scene = new Scene(shell.node(), 1024, 700);
         scene.getStylesheets().add(
                 ShellNavigationTest.class.getResource("/ui/app.css").toExternalForm());

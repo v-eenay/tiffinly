@@ -236,6 +236,15 @@
     -fx-text-fill: -ui-ink;
 }
 
+/* A failed print is a warning, not a destructive action: warm tint, dark text. */
+.print-banner {
+    -fx-background-color: -ui-secondary-soft;
+    -fx-border-color: -ui-secondary;
+    -fx-text-fill: -ui-secondary;
+    -fx-font-size: 13px;
+    -fx-padding: 8 12;
+}
+
 .content {
     -fx-padding: 16 24 16 24;
 }

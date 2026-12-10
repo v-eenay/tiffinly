@@ -2,6 +2,7 @@ package com.progyan.tiffinly;
 
 import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.common.config.AppSettings;
+import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.settings.SettingsService;
@@ -41,6 +42,7 @@ import java.util.concurrent.Executors;
 public class TiffinlyApplication extends Application {
 
     private ConfigurableApplicationContext context;
+    private PrintService printService;
     private ExecutorService languageSaver;
 
     public static void main(String[] args) {
@@ -63,10 +65,12 @@ public class TiffinlyApplication extends Application {
         AppSettings settings = context.getBean(AppSettings.class);
         DemoStore demoStore = new DemoStore(
                 settings.resolvedDataDir().resolve("demo-state.tsv"), context.getBean(Clock.class));
+        printService = context.getBean(PrintService.class);
         Shell shell = new Shell(strings,
                 context.getBean(MenuService.class),
                 context.getBean(CashService.class),
                 context.getBean(OrderService.class),
+                printService,
                 demoStore,
                 settingsService);
 
@@ -99,10 +103,17 @@ public class TiffinlyApplication extends Application {
         });
         strings.localeProperty().addListener((observable, previous, current) ->
                 languageSaver.submit(() -> settingsService.saveLanguage(current.getLanguage())));
+
+        // Recover interrupted jobs and start the one printer worker. It never runs in
+        // tests unless a test asks for it.
+        printService.start();
     }
 
     @Override
     public void stop() {
+        if (printService != null) {
+            printService.stop();
+        }
         if (languageSaver != null) {
             languageSaver.shutdownNow();
         }
