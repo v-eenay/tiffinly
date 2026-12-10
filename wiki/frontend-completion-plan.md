@@ -36,10 +36,12 @@ business rule.
 | Payment and refund ledger (pay, full refund, cash nets) | Real | `PaymentService`, `PaymentServiceTest` |
 | Report queries | Real | `reports/JdbcReportQueries`, `ReportService` |
 
-**Verdict (updated after P9).** Every screen and the customer board read and write
+**Verdict (updated after P10).** Every screen and the customer board read and write
 real services. The demo layer is gone: no `ui/demo` class and no `ui.demo` key.
-The remaining risk is hardware: no real printer, speaker or second monitor has been
-tried, and the FileChooser dialogs are not driven in a test.
+The 56 visual baselines pass, the accessibility gate now covers the payment and
+refund dialogs, and the visual audit is re-issued at 8.5/10. The remaining risk is
+hardware: no real printer, speaker or second monitor has been tried, and the
+FileChooser dialogs are not driven in a test.
 
 ## Work packages
 
@@ -248,6 +250,17 @@ order and shows the banner; search finds by token and order number after a resta
 - Run the real screen-reader pass, the five-user first-glance test, and re-issue
   [visual-audit](visual-audit.md) with evidence. This closes the items still open in
   [premium-plan](premium-plan.md).
+
+**Done 2026-12-10, with three items left open.** All 56 baselines were compared and
+8 Reports images were regenerated after a real fix: the payment table had no
+`reports.refunds` key, so its refund column header was blank. The key is now in both
+bundles. `AccessibilityTest` has a sixth test that builds `PaymentDialog` and
+`RefundDialog` without showing them, then checks every field name, the text of every
+payment method, the base style of every button and the new 40px dialog button height.
+The full suite is 174 tests. The [visual audit](visual-audit.md) is re-issued: all 65
+findings closed, 8.5/10, and six new items (N-01 to N-06). Still open: the real
+screen-reader run, the five-user first-glance test, a native-speaker copy review, the
+Kitchen space at 1920px, the `रू` mono face, and the hardware paths.
 
 ## Order and estimate
 

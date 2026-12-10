@@ -25,6 +25,22 @@ public final class RefundDialog {
 
     /** Blocks until the operator confirms a reason or closes the dialog. */
     public static Optional<String> ask(Window owner, Strings strings, long amountPaisa) {
+        Dialog<String> dialog = build(strings, amountPaisa);
+        if (owner != null) {
+            dialog.initOwner(owner);
+        }
+        // Put the cursor in the reason field, which the refund needs first.
+        Platform.runLater(() -> {
+            Node field = dialog.getDialogPane().lookup(".refund-reason");
+            if (field != null) {
+                field.requestFocus();
+            }
+        });
+        return dialog.showAndWait();
+    }
+
+    /** The dialog without showing it, so a test can check its labels and buttons. */
+    public static Dialog<String> build(Strings strings, long amountPaisa) {
         TextField reason = new TextField();
         reason.getStyleClass().addAll("text-field", "refund-reason");
         Label error = new Label(strings.text("orders.refund.reasonRequired"));
@@ -56,7 +72,7 @@ public final class RefundDialog {
 
         ButtonType refund = new ButtonType(
                 strings.text("orders.refund"), ButtonBar.ButtonData.OK_DONE);
-        Dialog<String> dialog = Dialogs.form(owner, strings.text("orders.refund.title"), form,
+        Dialog<String> dialog = Dialogs.form(null, strings.text("orders.refund.title"), form,
                 refund, Dialogs.cancel(strings.text("menu.cancel")), "action-danger");
 
         Node okButton = dialog.getDialogPane().lookupButton(refund);
@@ -70,7 +86,6 @@ public final class RefundDialog {
         dialog.setResultConverter(chosen ->
                 chosen == refund && reason.getText() != null ? reason.getText().trim() : null);
 
-        Platform.runLater(reason::requestFocus);
-        return dialog.showAndWait();
+        return dialog;
     }
 }

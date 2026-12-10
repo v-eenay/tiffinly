@@ -1,61 +1,153 @@
 # Tiffinly visual QA and premium-design audit
 
-Reviewed on 2026-12-09 against `wiki/design.md` (the authority for look and feel).
-This page is a review record, not policy. It lists what must change before the
-product can be shown as a premium product. No code changed for this report.
+First reviewed on 2026-12-09 against `wiki/design.md` (the authority for look and
+feel). Re-issued on 2026-12-10 after packages A–H and steps P1–P10 were built.
+This page is a review record, not policy. The sequenced plan that closes the
+findings is in [the premium plan](premium-plan.md).
 
-The sequenced plan that closes these findings, with its gates and effort, is in
-[the premium plan](premium-plan.md).
+## Verdict (re-issued 2026-12-10)
 
-## Verdict
+Score: **8.5 / 10**. The 2026-12-09 score was 5.5.
 
-Tiffinly works and has a real point of view: warm paper, graphite rail, herb
-green, dense data, mono money. That is a good base. It does not yet look premium.
-The main reasons are not the palette. They are composition, consistency and states:
+All 65 findings are closed except V-58. It is closed in code, but no real
+screen-reader run has proven it. Every other finding has an automated gate or a
+reviewed baseline behind it. Six items stay open as N-01 to N-06 below. The
+score stays below 10 until the open items close and a fresh reviewer signs it,
+because the plan asks for a five-user test and a screen-reader pass, not only
+tests.
 
-1. The POS uses about 40% of its canvas and shows only two to four products at a
-   time, even on a 1366 or 1920 screen.
-2. Controls fall back to default JavaFX styling in Menu, Cash, Settings and every
-   dialog. Those controls have a different font, radius, colour and focus ring.
-3. Empty, loading and disabled states are thin sentences or washed-out buttons.
-   They look unfinished, not intentional.
-4. There is no motion, no pressed state and almost no visible focus. The interface
-   feels static and, in places, like a wireframe.
-5. White text on herb green (3.2:1) and the Demo chip (2.8:1) fail the contrast
-   rule in `wiki/design.md`.
+| Area | 12-09 | Now | Proof |
+| --- | --- | --- | --- |
+| Brand and identity | 6 | 9 | Rail mark, grouped navigation, branch and version footer |
+| Layout and composition | 4 | 8 | Baselines at four sizes; Kitchen still leaves space at 1920 (N-01) |
+| Typography | 6 | 9 | One bundled family for Latin and Devanagari; `रू` is not mono (N-02) |
+| Colour and contrast | 5 | 10 | `ContrastTest` on the token pairs |
+| Component consistency | 4 | 10 | `StyleContractTest` and `DialogsTest`: no default skin on any screen |
+| States | 3 | 9 | Skeleton and Retry on every async read; success and undo on Orders and Kitchen |
+| Motion | 2 | 9 | `Motion` durations, reduced-motion switch, pressed states |
+| Copy and language | 6 | 8 | Copy table and lakh grouping; native-speaker review open (N-05) |
+| Accessibility | 4 | 8 | `AccessibilityTest`: names, 40px targets, no sort; screen reader open (N-03) |
+| Data display | 6 | 9 | Content-height tables, no blank stripes, top-items panel |
 
-Overall score for an investor review: **5.5 / 10**. Strong identity, weak finish.
+## Evidence for this re-issue
 
-| Area | Score | One-line reason |
-| --- | --- | --- |
-| Brand and identity | 6 | Good palette, no logo mark, plain wordmark, no product character |
-| Layout and composition | 4 | Large dead areas on POS, Cash, Settings; fixed 140px product tiles |
-| Typography | 6 | Good Latin pairing; Nepali falls back to a system font |
-| Colour and contrast | 5 | Tasteful palette; three failures against the stated 4.5:1 rule |
-| Component consistency | 4 | Default JavaFX controls and dialogs next to custom ones |
-| States (empty/loading/error) | 3 | Tiny grey sentences, no skeletons, contradictory empty report |
-| Motion and micro-interactions | 2 | No transitions, no press state, no hover distinction |
-| Copy and language | 6 | Clear English; inconsistent verbs and two meanings for "Cancel" |
-| Accessibility | 4 | Contrast, 28px targets, hover-only notes, weak focus |
-| Data display | 6 | Clean tables; striped blank rows, centred headers over left data |
+All commands ran on Windows at 100% scaling on 2026-12-10.
 
-## Method and coverage
+- `./mvnw -B -ntp test` — **174 tests, 0 failures** (173 before this package).
+- `ContrastTest` 2 tests — every text pair in `app.css` meets 4.5:1.
+- `StyleContractTest` 2 tests — no screen uses an unclassed button or field.
+- `AccessibilityTest` 6 tests — field names, chip names, 40px targets, disabled
+  sorting, the inline hardware reason, and now the payment and refund dialogs:
+  every dialog field has a name, every dialog button has a base class and a 40px
+  height, and every payment method has text.
+- `VisualBaselineTest` — 56 baselines, 7 screens × 4 sizes × 2 languages. All 56
+  were compared. Eight Reports images were regenerated and reviewed: the payment
+  table lost its empty **Refunds** column header because the key
+  `reports.refunds` was missing from both bundles. The key is now present in
+  English and Nepali, and the review of `reports-en-1366x768.png` and
+  `reports-ne-900x600.png` shows the header and no clipping.
+- Reviewed in P9: `pos-en-1024x700.png` (session line under the title) and
+  `settings-en-1366x768.png` (clean form, no unsaved marker).
 
-Rendered the real `Shell` with mocked services and a seeded demo store:
+## Findings status
 
-- Screens: POS (cart and empty), Orders (rows and empty), Kitchen (cards and
-  empty), Menu, Cash (open session), Reports (rows and empty), Settings, and the
-  customer board.
-- Sizes: 900×600, 1024×700, 1366×768 and 1920×1080.
-- Languages: English and Nepali.
-- Captured the real cancel-order dialog as a shown modal.
+Every 2026-12-09 finding is marked below. The full text of each finding stays in
+this page as the record of that review.
 
-Evidence images are in `target/audit/`. They are build output, not committed.
+| ID | Finding, in one line | Status | Evidence |
+| --- | --- | --- | --- |
+| V-01 | POS grid used less than half the screen | Closed | Responsive tile grid; POS baselines |
+| V-02 | Cash was one small card in a void | Closed | Two-column session and overview layout |
+| V-03 | Settings was one column with a stray save bar | Closed | Two-column grid, aligned save bar, unsaved marker |
+| V-04 | Reports left a blank lower half | Closed | Content-height tables plus top-items panel |
+| V-05 | Kitchen showed two cards per row | Closed | Responsive tiles; N-01 for 1920 |
+| V-06 | Board did not scale to its screen | Closed | Board scales for TV and window; clock and branch |
+| V-07 | Tables stretched with blank striped rows | Closed | Content-height tables; baselines |
+| V-08 | Menu panes ended at different heights | Closed | Equal row constraints |
+| V-09 | Field widths ignored content | Closed | Content-sized fields and styled pickers |
+| V-10 | Nepali did not use the bundled font | Closed | Bundled Devanagari face, also in dialogs |
+| V-11 | Nepali copy broke awkwardly | Closed | Shorter strings; orphan danda gone |
+| V-12 | Mixed-script demo catalog | Closed | Demo layer deleted in P9; catalog is real canteen data |
+| V-13 | Money grouping was not Nepali | Closed | `MoneyTest.groupsNepaliRupeesInLakhs` |
+| V-14 | Item names truncated | Closed | Two-line wrap in POS, Kitchen and Menu |
+| V-15 | Prices jumped between cards | Closed | Price pinned to the card bottom |
+| V-16 | Order numbers used two styles | Closed | One secondary mono style |
+| V-17 | White on herb green failed contrast | Closed | `ContrastTest` |
+| V-18 | Demo chip failed contrast | Closed | Chip removed; contrast tokens tested |
+| V-19 | Muted text was marginal | Closed | Darker muted ink in `ContrastTest` |
+| V-20 | Disabled controls were unreadable | Closed | Disabled surface and ink pair, tested |
+| V-21 | Status colours bypassed tokens | Closed | Status and danger tokens at `.root` |
+| V-22 | Borders were almost invisible | Closed | Stronger border token, tested |
+| V-23 | Dialogs ignored the design language | Closed | One `Dialogs` factory; `DialogsTest` |
+| V-24 | Menu and Cash used default controls | Closed | `StyleContractTest` fails on an unclassed control |
+| V-25 | Two primary buttons in one bar | Closed | One primary action per order state |
+| V-26 | Two selected styles for language | Closed | One selected treatment |
+| V-27 | Three shapes for filters and actions | Closed | Shared segmented and action styles |
+| V-28 | Read-only checkboxes looked editable | Closed | Status shown as a chip |
+| V-29 | Grid, focus and selection were unclear | Closed | Distinct hover, pressed, selected, focus |
+| V-30 | Hover made every button green | Closed | Hover is a border and surface step |
+| V-31 | Icon presence was inconsistent | Closed | One icon rule for header and destructive actions |
+| V-32 | Button grammar was inconsistent | Closed | Verb + object; one label per action |
+| V-33 | Two meanings for "Cancel" | Closed | "Cancel order" and "Keep order" |
+| V-34 | Dialog owners were inconsistent | Closed | `Dialogs.form` sets the owner; new `build`/`ask` split |
+| V-35 | Tooltips were the only reason for disabled actions | Closed | Inline hardware note, gated by `AccessibilityTest` |
+| V-36 | Empty kitchen was one grey sentence | Closed | `EmptyState` with a heading and a next action |
+| V-37 | Empty POS cart was one line | Closed | Centred empty cart with a hint |
+| V-38 | Empty reports contradicted themselves | Closed | Table hidden when empty; one empty block |
+| V-39 | Empty and no-match orders looked the same | Closed | Separate text and action for each case |
+| V-40 | No loading state anywhere | Closed | Skeleton on POS, Orders, Kitchen, Cash, Menu, Reports |
+| V-41 | "Saving" was only a disabled button | Closed | "Saving…" label near the action |
+| V-42 | Success was silent | Closed | Local confirmation with Undo |
+| V-43 | Cancel reason was discarded | Closed | Reason is saved with the status change |
+| V-44 | No inline validation in Settings | Closed | Field error plus a summary near Save |
+| V-45 | No transitions | Closed | 120 and 180ms motion, reduced-motion switch |
+| V-46 | No pressed feedback | Closed | 1px sink and ink border on press |
+| V-47 | Hover did not aid discovery | Closed | Key badges and a shortcut legend |
+| V-48 | Token overlay vanished | Closed | Last token stays in the cart header |
+| V-49 | "All active" was awkward | Closed | "All orders" |
+| V-50 | Same action had four names | Closed | Copy table; one canonical label |
+| V-51 | Demo chip competed with danger | Closed | Demo marking removed |
+| V-52 | Errors had no recovery action | Closed | Retry on every load failure |
+| V-53 | POS header had no context | Closed | Business date, session state, operator (P9) |
+| V-54 | Nepali save hint ended with an orphan danda | Closed | Shorter string; checked at 900px |
+| V-55 | Contrast failures blocked AA | Closed | `ContrastTest` |
+| V-56 | Steppers were 28×28px | Closed | 40px targets, measured by `AccessibilityTest` |
+| V-57 | Focus was invisible | Closed | Two-tone focus ring on every control |
+| V-58 | No accessible names or label links | Part closed | Names gated by test; real screen-reader run open (N-03) |
+| V-59 | Shortcut discovery was limited | Closed | Settings list; `Ctrl+P` and `Ctrl+R` added in P9 |
+| V-60 | Tables sorted without sense | Closed | Sorting disabled, gated by test |
+| V-61 | Wordmark had no mark | Closed | Mark, wordmark, branch and version footer |
+| V-62 | No hierarchy under the screen title | Closed | Count and context lines per screen |
+| V-63 | Rail had no grouping | Closed | Sell and Manage groups; Settings pinned |
+| V-64 | Board had no customer context | Closed | Branch, clock, collect line, fade |
+| V-65 | No window-level polish | Closed | Per-screen title and app icon |
 
-Not covered: hover, pressed and focus states as pixels (checked in code and CSS),
-the FileChooser, a real second monitor, window title bars, and OS scaling above
-100%. The cancel-order dialog is the only modal captured; the other dialogs use
-the same default styling.
+## Open items (new findings, 2026-12-10)
+
+| ID | Level | Finding | Next step |
+| --- | --- | --- | --- |
+| N-01 | S3 | Kitchen keeps a large empty area at 1920×1080. The grid is composed for smaller screens. | Add more columns or a wider card at 1600px and up. |
+| N-02 | S3 | The Nepali rupee sign `रू` does not use the mono face. JavaFX cannot take a font-family fallback list. | Draw the sign with a small mono label, or accept it and note it. |
+| N-03 | S2 | No real screen-reader run. Narrator was not started against the app. | Run Narrator on POS, Orders and Settings with a keyboard-only path. |
+| N-04 | S2 | The five-user first-glance test was not run. Gate 8 is unproven. | Run the test with five people who have not seen the app. |
+| N-05 | S2 | No native Nepali speaker has signed off the copy. | One review pass over both bundles. |
+| N-06 | S2 | The 80mm printer, the OS speaker and a second monitor are tested with mocks only. | Run one real print, one real announcement and one board on a second screen. |
+
+## Method and coverage (re-issue)
+
+- Screens: all seven in `ViewId`, plus the customer board, at 900×600, 1024×700,
+  1366×768 and 1920×1080, in English and Nepali.
+- Evidence: the 56 committed PNGs under `src/test/resources/ui/baseline/`, the
+  test reports under `target/surefire-reports/`, and the two images reviewed by
+  eye for this re-issue.
+- Not covered: hover, pressed and focus states as pixels (gated in CSS and code),
+  the FileChooser, a real second monitor, window title bars, and OS scaling above
+  100%.
+
+## The 2026-12-09 findings (record)
+
+What follows is the first review, kept as written. Each heading now carries the
+status from the table above.
 
 ## Severity
 

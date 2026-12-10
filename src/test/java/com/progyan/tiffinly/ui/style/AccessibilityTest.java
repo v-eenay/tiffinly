@@ -14,12 +14,15 @@ import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.hardware.audio.AnnouncementService;
 import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.orders.OrderService;
+import com.progyan.tiffinly.payments.PaymentMethod;
 import com.progyan.tiffinly.payments.PaymentService;
 import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.settings.SettingsSnapshot;
 import com.progyan.tiffinly.ui.board.ReadyBoardState;
+import com.progyan.tiffinly.ui.component.PaymentDialog;
+import com.progyan.tiffinly.ui.component.RefundDialog;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.shell.Shell;
 import com.progyan.tiffinly.ui.shell.ViewId;
@@ -42,7 +45,10 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.DatePicker;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
+import javafx.scene.control.RadioButton;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TableColumnBase;
 import javafx.scene.control.TableView;
@@ -174,6 +180,59 @@ class AccessibilityTest {
     }
 
     @Test
+    void paymentAndRefundDialogsAreNamedAndHaveFortyPixelButtons() throws Exception {
+        List<String> problems = onFxValue(() -> {
+            Strings strings = new Strings(Locale.ENGLISH);
+            List<String> found = new java.util.ArrayList<>();
+            List<Dialog<?>> dialogs = List.of(
+                    PaymentDialog.build(strings, 12000, PaymentMethod.CASH),
+                    RefundDialog.build(strings, 12000));
+            List<String> fields = List.of(".payment-reference", ".refund-reason");
+            for (int index = 0; index < dialogs.size(); index++) {
+                Dialog<?> dialog = dialogs.get(index);
+                DialogPane pane = dialog.getDialogPane();
+                // The dialog already owns a scene for its pane; style that scene.
+                assertNotNull(pane.getScene(), "the dialog pane should have a scene");
+                pane.getScene().getStylesheets().add(
+                        AccessibilityTest.class.getResource("/ui/app.css").toExternalForm());
+                pane.applyCss();
+                pane.layout();
+                // Guard against a vacuous pass: the dialog must hold its one field.
+                assertNotNull(pane.lookup(fields.get(index)),
+                        dialog.getTitle() + " should hold " + fields.get(index));
+                found.addAll(namingProblems(pane, dialog.getTitle()));
+                for (javafx.scene.control.ButtonType type : pane.getButtonTypes()) {
+                    Node button = pane.lookupButton(type);
+                    assertNotNull(button, "the dialog has a button for " + type.getText());
+                    if (!button.getStyleClass().contains("button")) {
+                        found.add("dialog button '" + type.getText() + "' has no base style");
+                    }
+                    if (((javafx.scene.layout.Region) button).getMinHeight() < 40) {
+                        found.add("dialog button '" + type.getText()
+                                + "' is shorter than 40px");
+                    }
+                    boolean confirms =
+                            type.getButtonData() == javafx.scene.control.ButtonBar.ButtonData.OK_DONE;
+                    boolean coloured = button.getStyleClass().contains("action-primary")
+                            || button.getStyleClass().contains("action-danger");
+                    if (confirms && !coloured) {
+                        found.add("dialog button '" + type.getText()
+                                + "' has no primary or danger style");
+                    }
+                }
+                for (Node node : pane.lookupAll(".radio-button")) {
+                    RadioButton radio = (RadioButton) node;
+                    if (radio.getText() == null || radio.getText().isBlank()) {
+                        found.add("a payment method radio button has no text");
+                    }
+                }
+            }
+            return found;
+        });
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    @Test
     void orderAndReportTablesDoNotSort() throws Exception {
         Holder holder = shell();
         onFx(() -> holder.shell().select(ViewId.ORDERS));
@@ -221,6 +280,10 @@ class AccessibilityTest {
     }
 
     private static List<String> namingProblems(javafx.scene.Parent root, ViewId view) {
+        return namingProblems(root, view.name());
+    }
+
+    private static List<String> namingProblems(javafx.scene.Parent root, String where) {
         Set<Node> labelled = new HashSet<>();
         for (Node node : root.lookupAll("*")) {
             if (node instanceof Label label && label.getLabelFor() != null) {
@@ -237,7 +300,7 @@ class AccessibilityTest {
                 boolean named = labelled.contains(node)
                         || (node.getAccessibleText() != null && !node.getAccessibleText().isBlank());
                 if (!named) {
-                    problems.add(view + ": " + node.getClass().getSimpleName()
+                    problems.add(where + ": " + node.getClass().getSimpleName()
                             + " has no label and no accessible text");
                 }
             }
@@ -245,7 +308,8 @@ class AccessibilityTest {
                     && (label.getStyleClass().contains("chip")
                     || label.getStyleClass().contains("status-chip"))) {
                 if (label.getAccessibleText() == null || label.getAccessibleText().isBlank()) {
-                    problems.add(view + ": chip '" + label.getText() + "' has no accessible text");
+                    problems.add(where + ": chip '" + label.getText()
+                            + "' has no accessible text");
                 }
             }
         }

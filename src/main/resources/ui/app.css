@@ -1275,3 +1275,8 @@
     -fx-padding: 8 16 16 16;
 }
 
+/* A dialog button is a primary target, so it gets the same 40px height. */
+.dialog-pane .button {
+    -fx-min-height: 40;
+}
+

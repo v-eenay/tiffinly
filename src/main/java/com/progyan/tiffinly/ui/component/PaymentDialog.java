@@ -5,6 +5,7 @@ import com.progyan.tiffinly.ui.i18n.Strings;
 import java.util.Optional;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.scene.Node;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
@@ -31,6 +32,25 @@ public final class PaymentDialog {
 
     /** Blocks until the operator confirms or closes the dialog. */
     public static Optional<Entry> ask(Window owner, Strings strings, long amountPaisa,
+                                      PaymentMethod defaultMethod) {
+        Dialog<Entry> dialog = build(strings, amountPaisa, defaultMethod);
+        if (owner != null) {
+            dialog.initOwner(owner);
+        }
+        // Bring the cursor to the reference field for a digital payment.
+        if (defaultMethod != PaymentMethod.CASH) {
+            Platform.runLater(() -> {
+                Node field = dialog.getDialogPane().lookup(".payment-reference");
+                if (field != null) {
+                    field.requestFocus();
+                }
+            });
+        }
+        return dialog.showAndWait();
+    }
+
+    /** The dialog without showing it, so a test can check its labels and buttons. */
+    public static Dialog<Entry> build(Strings strings, long amountPaisa,
                                       PaymentMethod defaultMethod) {
         TextField reference = new TextField();
         reference.getStyleClass().addAll("text-field", "payment-reference");
@@ -89,7 +109,7 @@ public final class PaymentDialog {
 
         ButtonType pay = new ButtonType(
                 strings.text("orders.pay"), ButtonBar.ButtonData.OK_DONE);
-        Dialog<Entry> dialog = Dialogs.form(owner, strings.text("orders.pay.title"), form,
+        Dialog<Entry> dialog = Dialogs.form(null, strings.text("orders.pay.title"), form,
                 pay, Dialogs.cancel(strings.text("menu.cancel")), "action-primary");
         dialog.setResultConverter(chosen -> {
             if (chosen != pay) {
@@ -102,12 +122,7 @@ public final class PaymentDialog {
             String text = method == PaymentMethod.CASH ? null : reference.getText();
             return new Entry(method, text);
         });
-        Platform.runLater(() -> {
-            if (startsDigital) {
-                reference.requestFocus();
-            }
-        });
-        return dialog.showAndWait();
+        return dialog;
     }
 
     static String methodKey(PaymentMethod method) {
