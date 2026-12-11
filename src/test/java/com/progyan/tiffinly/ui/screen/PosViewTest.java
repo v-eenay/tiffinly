@@ -255,10 +255,11 @@ class PosViewTest {
 
     private PosView view;
     private OrderService orders;
+    private MenuService menu;
     private Strings strings;
 
     private void open() throws Exception {
-        MenuService menu = mock(MenuService.class);
+        menu = mock(MenuService.class);
         when(menu.categories(false)).thenReturn(List.of(SNACKS, DRINKS));
         when(menu.items(false)).thenReturn(List.of(MOMO, TEA, COFFEE));
 
@@ -281,6 +282,46 @@ class PosViewTest {
             holder[0] = screen;
         });
         view = holder[0];
+    }
+
+    @Test
+    void onShownReadsTheProductsAndCategoriesAgain() throws Exception {
+        open();
+        awaitFx("catalog loads", () -> view.lookupAll(".item-button").size() == 3);
+
+        MenuItem chowmein = new MenuItem("i4", "c1", "Chowmein", 12000, 3, true, false);
+        Category drinks = new Category("c2", "Drinks", 1, true, false);
+        when(menu.items(false)).thenReturn(List.of(MOMO, TEA, COFFEE, chowmein));
+        when(menu.categories(false)).thenReturn(List.of(SNACKS, drinks));
+
+        onFxThread(view::onShown);
+
+        awaitFx("the new product shows", () -> itemNames().contains("Chowmein"));
+        onFxThread(() -> assertEquals(2, view.lookupAll(".category-button").size(),
+                "a new category gets a tab on the next visit"));
+    }
+
+    @Test
+    void onShownDropsAnItemThatLeftTheMenuAndKeepsTheOrder() throws Exception {
+        open();
+        awaitFx("catalog loads", () -> view.lookupAll(".item-button").size() == 3);
+        onFxThread(() -> {
+            itemButton("Veg Momo").fire();
+            itemButton("Coffee").fire();
+        });
+
+        when(menu.items(false)).thenReturn(List.of(TEA, COFFEE));
+        onFxThread(view::onShown);
+
+        awaitFx("the gone item leaves the grid", () -> !itemNames().contains("Veg Momo"));
+        onFxThread(() -> {
+            assertEquals(1, view.lookupAll(".cart-line").size(),
+                    "the item that left the menu leaves the cart");
+            assertEquals("Rs 40.00", total().getText(), "the rest of the order stays");
+            assertTrue(errorShown(), "the cashier is told that the order changed");
+            assertEquals(strings.text("pos.cart.changed"),
+                    ((Label) view.lookup(".error-text")).getText());
+        });
     }
 
     private static Order savedOrder() {

@@ -37,7 +37,7 @@ import javafx.scene.layout.VBox;
  * move an order the wrong way. A rejected change shows a short reason and the card
  * takes its real state.
  */
-public final class KitchenView extends BorderPane {
+public final class KitchenView extends BorderPane implements ShownView {
 
     private static final double GRID_GAP = 14;
     private static final double MIN_TILE_WIDTH = 250;
@@ -80,6 +80,11 @@ public final class KitchenView extends BorderPane {
         setCenter(scroll());
 
         strings.localeProperty().addListener((observable, previous, current) -> render());
+        refresh();
+    }
+
+    @Override
+    public void onShown() {
         refresh();
     }
 

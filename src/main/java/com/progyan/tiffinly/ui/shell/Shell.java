@@ -25,6 +25,7 @@ import com.progyan.tiffinly.ui.screen.OrdersView;
 import com.progyan.tiffinly.ui.screen.PosView;
 import com.progyan.tiffinly.ui.screen.ReportsView;
 import com.progyan.tiffinly.ui.screen.SettingsView;
+import com.progyan.tiffinly.ui.screen.ShownView;
 import javafx.beans.binding.Bindings;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -189,16 +190,10 @@ public final class Shell {
         boolean exists = views.containsKey(id);
         Node view = views.computeIfAbsent(id, this::createView);
         content.getChildren().setAll(view);
-        // A kept screen reads its data again, so a POS save shows up on Orders and
-        // Kitchen, and a change made elsewhere shows on both.
-        if (exists && view instanceof OrdersView orders) {
-            orders.refresh();
-        }
-        if (exists && view instanceof KitchenView kitchen) {
-            kitchen.refresh();
-        }
-        if (exists && view instanceof PosView pos) {
-            pos.refreshContext();
+        // A kept screen reads its data again, so a menu edit, a sale or a session
+        // change shows on every screen that mirrors it.
+        if (exists && view instanceof ShownView shown) {
+            shown.onShown();
         }
         current = id;
         Motion.fadeIn(content);

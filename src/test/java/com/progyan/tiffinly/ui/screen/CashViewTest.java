@@ -95,6 +95,21 @@ class CashViewTest {
         onFxThread(() -> assertNull(view.lookup(".cash-open")));
     }
 
+    @Test
+    void onShownReadsTheSessionAgain() throws Exception {
+        CashService cash = mock(CashService.class);
+        when(cash.currentSession()).thenReturn(Optional.empty());
+
+        CashView view = open(cash);
+        awaitFx("open form", () -> view.lookup(".cash-open") != null);
+
+        // A session opened in another screen must show the next time this one is shown.
+        when(cash.currentSession()).thenReturn(Optional.of(OPEN));
+        onFxThread(view::onShown);
+
+        awaitFx("the open session shows", () -> view.lookup(".cash-close") != null);
+    }
+
     private static CashView open(CashService cash) throws Exception {
         CashView[] holder = new CashView[1];
         onFxThread(() -> holder[0] = new CashView(new Strings(java.util.Locale.ENGLISH), cash));

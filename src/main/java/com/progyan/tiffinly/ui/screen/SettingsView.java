@@ -70,7 +70,7 @@ import javafx.util.StringConverter;
  * file, keeps a safety copy and finishes at the next start, so no live database is
  * replaced under a running order.
  */
-public final class SettingsView extends BorderPane {
+public final class SettingsView extends BorderPane implements ShownView {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -686,6 +686,15 @@ public final class SettingsView extends BorderPane {
                         : "settings.receiptMode.detailed"));
         localize(defaultPayment, List.of(PaymentMode.values()),
                 mode -> strings.text("pay." + mode.name().toLowerCase(Locale.ROOT)));
+    }
+
+    /**
+     * The shell calls this when the screen is shown. Only the screen picker is read
+     * again; the form keeps an unsaved edit.
+     */
+    @Override
+    public void onShown() {
+        refreshScreens();
     }
 
     /** The screens can be plugged in or removed while the app runs. */

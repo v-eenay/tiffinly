@@ -66,7 +66,7 @@ import javafx.util.Duration;
  * Reprint and Announce stay separate from the order: a printer or speaker failure is
  * a short warning and never changes saved data.
  */
-public final class OrdersView extends BorderPane {
+public final class OrdersView extends BorderPane implements ShownView {
 
     private final Strings strings;
     private final OrderService orders;
@@ -141,6 +141,11 @@ public final class OrdersView extends BorderPane {
     public void focusSearch() {
         search.requestFocus();
         search.selectAll();
+    }
+
+    @Override
+    public void onShown() {
+        refresh();
     }
 
     /** Reads the active orders again; the shell calls this when the screen is shown. */

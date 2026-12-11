@@ -44,7 +44,7 @@ import javafx.stage.Window;
  * outlived the business-day cutoff); the close itself recalculates inside its
  * transaction. No business rule lives here.
  */
-public final class CashView extends BorderPane {
+public final class CashView extends BorderPane implements ShownView {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -103,8 +103,21 @@ public final class CashView extends BorderPane {
 
     // --- loading and rendering ------------------------------------------------
 
+    /** The shell calls this when the screen is shown, so a sale in POS shows at once. */
+    @Override
+    public void onShown() {
+        load(false);
+    }
+
     private void load() {
-        setCenter(Skeleton.rows(5));
+        load(true);
+    }
+
+    /** The first read shows the skeleton; a later read keeps the screen in place. */
+    private void load(boolean first) {
+        if (first) {
+            setCenter(Skeleton.rows(5));
+        }
         worker.submit(() -> {
             try {
                 CashSession current = cash.currentSession().orElse(null);
@@ -113,7 +126,11 @@ public final class CashView extends BorderPane {
                     render();
                 });
             } catch (RuntimeException failure) {
-                report(failure, "cash.error.load");
+                if (first) {
+                    report(failure, "cash.error.load");
+                } else {
+                    Platform.runLater(this::showLoadFailure);
+                }
             }
         });
     }

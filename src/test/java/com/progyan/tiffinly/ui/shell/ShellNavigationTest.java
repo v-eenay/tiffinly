@@ -187,6 +187,45 @@ class ShellNavigationTest {
         return settings;
     }
 
+    @Test
+    void aMenuWriteShowsOnThePosGridWhenTheScreenIsShownAgain() throws Exception {
+        MenuService menu = mock(MenuService.class);
+        Category snacks = new Category("c1", "Snacks", 0, true, false);
+        MenuItem momo = new MenuItem("i1", "c1", "Veg Momo", 8000, 0, true, false);
+        MenuItem tea = new MenuItem("i2", "c1", "Masala Tea", 3000, 1, true, false);
+        when(menu.categories(false)).thenReturn(List.of(snacks));
+        when(menu.categories(true)).thenReturn(List.of(snacks));
+        when(menu.items(false)).thenReturn(List.of(momo));
+        when(menu.items(true)).thenReturn(List.of(momo));
+
+        Shell[] holder = new Shell[1];
+        onFxThread(() -> holder[0] = shellWithScene(new Strings(Locale.ENGLISH), menu));
+        awaitFx("the catalogue loads",
+                () -> holder[0].node().lookupAll(".item-button").size() == 1);
+
+        // The Menu screen writes, then the catalogue grows.
+        when(menu.items(false)).thenReturn(List.of(momo, tea));
+        when(menu.items(true)).thenReturn(List.of(momo, tea));
+        onFxThread(() -> holder[0].select(ViewId.MENU));
+        onFxThread(() -> holder[0].select(ViewId.POS));
+
+        awaitFx("the new product shows on POS",
+                () -> holder[0].node().lookupAll(".item-button").size() == 2);
+    }
+
+    private static void awaitFx(String what, BooleanSupplier condition) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            boolean[] result = new boolean[1];
+            onFxThread(() -> result[0] = condition.getAsBoolean());
+            if (result[0]) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        fail("not ready within 5s: " + what);
+    }
+
     private static int contentChildren(Shell shell) {
         Node content = shell.node().lookup(".content");
         assertNotNull(content, "content area should exist");

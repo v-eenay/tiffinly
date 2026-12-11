@@ -75,7 +75,7 @@ import javafx.util.Duration;
  * {@code Esc} deselects a line or clears the cart, and digits either build the
  * selected line's quantity or quick-add one of the first nine items.
  */
-public final class PosView extends BorderPane {
+public final class PosView extends BorderPane implements ShownView {
 
     private static final double GRID_GAP = 10;
     private static final double MIN_TILE_WIDTH = 132;
@@ -171,6 +171,13 @@ public final class PosView extends BorderPane {
             String loadedOperator = operator;
             Platform.runLater(() -> showContext(loadedSession, loadedOperator));
         });
+    }
+
+    /** The shell calls this when the screen is shown, so a Menu edit shows at once. */
+    @Override
+    public void onShown() {
+        loadCatalogue(false);
+        loadContext();
     }
 
     /** The shell calls this when the screen is shown, so a session closed in Cash shows. */
@@ -275,7 +282,14 @@ public final class PosView extends BorderPane {
     // --- catalog --------------------------------------------------------------
 
     private void load() {
-        showSkeleton(true);
+        loadCatalogue(true);
+    }
+
+    /** The first read shows the skeleton; a later read only swaps the tiles. */
+    private void loadCatalogue(boolean first) {
+        if (first) {
+            showSkeleton(true);
+        }
         worker.submit(() -> {
             try {
                 List<Category> categories = menu.categories(false).stream()
@@ -284,7 +298,13 @@ public final class PosView extends BorderPane {
                 List<MenuItem> sellable = menu.items(false);
                 Platform.runLater(() -> render(categories, sellable));
             } catch (RuntimeException failure) {
-                Platform.runLater(this::showLoadFailure);
+                Platform.runLater(() -> {
+                    if (first) {
+                        showLoadFailure();
+                    } else {
+                        showError("pos.load.failed");
+                    }
+                });
             }
         });
     }
@@ -293,6 +313,7 @@ public final class PosView extends BorderPane {
         showSkeleton(false);
         String shownId = shownCategory == null ? null : shownCategory.id();
         items = sellable;
+        dropGoneCartLines(sellable);
 
         ToggleGroup group = new ToggleGroup();
         List<ToggleButton> tabs = new ArrayList<>();
@@ -329,6 +350,20 @@ public final class PosView extends BorderPane {
             }
         }
         tabs.get(index).setSelected(true);
+    }
+
+    /** A menu edit can take an item out of the cart; the rest of the order stays. */
+    private void dropGoneCartLines(List<MenuItem> sellable) {
+        List<CartLine> gone = cart.lines().stream()
+                .filter(line -> sellable.stream()
+                        .noneMatch(item -> item.id().equals(line.itemId())))
+                .toList();
+        if (gone.isEmpty()) {
+            return;
+        }
+        gone.forEach(line -> cart.setQuantity(line.itemId(), 0));
+        refreshCart();
+        showError("pos.cart.changed");
     }
 
     private void showLoadFailure() {

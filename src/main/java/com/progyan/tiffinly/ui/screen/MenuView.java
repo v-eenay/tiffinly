@@ -53,7 +53,7 @@ import javafx.stage.Window;
  * stay reachable so archiving is reversible. No business rule lives here; the
  * service rejects invalid names and prices and this screen reports the reason.
  */
-public final class MenuView extends BorderPane {
+public final class MenuView extends BorderPane implements ShownView {
 
     private final Strings strings;
     private final MenuService menu;
@@ -375,6 +375,12 @@ public final class MenuView extends BorderPane {
     }
 
     // --- helpers --------------------------------------------------------------
+
+    /** The shell calls this when the screen is shown, so the tables read the store. */
+    @Override
+    public void onShown() {
+        load();
+    }
 
     /** Run a write on the worker, then reload so the screen shows committed state. */
     private void mutate(Consumer<MenuService> action) {

@@ -48,7 +48,7 @@ import javafx.stage.FileChooser;
  * The screen shows a loading line, a short error line or the chosen empty state instead
  * of stale figures.
  */
-public final class ReportsView extends BorderPane {
+public final class ReportsView extends BorderPane implements ShownView {
 
     private enum Range {
         TODAY,
@@ -433,6 +433,35 @@ public final class ReportsView extends BorderPane {
     }
 
     // --- loading --------------------------------------------------------------
+
+    /** The shell calls this when the screen is shown; the figures update in place. */
+    @Override
+    public void onShown() {
+        refreshQuietly();
+    }
+
+    /** A background read that keeps the shown figures until the new ones arrive. */
+    private void refreshQuietly() {
+        long id = ++request;
+        LocalDate from = start();
+        LocalDate to = end();
+        worker.submit(() -> {
+            try {
+                SalesReport loaded = reports.report(from, to);
+                Platform.runLater(() -> {
+                    if (id == request) {
+                        render(loaded);
+                    }
+                });
+            } catch (RuntimeException failure) {
+                Platform.runLater(() -> {
+                    if (id == request) {
+                        showError();
+                    }
+                });
+            }
+        });
+    }
 
     /** No stale figure stays on screen while a new range is read. */
     private void refresh() {

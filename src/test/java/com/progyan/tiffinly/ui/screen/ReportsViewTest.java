@@ -133,6 +133,23 @@ class ReportsViewTest {
         });
     }
 
+    @Test
+    void onShownReadsTheRangeAgainAndKeepsTheFigures() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger reads =
+                new java.util.concurrent.atomic.AtomicInteger();
+        ReportsView view = open((from, to) -> {
+            reads.incrementAndGet();
+            return ReportFixtures.sample(from, to);
+        });
+        waitFor(() -> reads.get() == 1);
+
+        onFx(view::onShown);
+
+        waitFor(() -> reads.get() == 2);
+        onFx(() -> assertTrue(kpi(view).stream().allMatch(text -> !text.isEmpty()),
+                "a sale made on another screen shows without a blank frame"));
+    }
+
     // --- helpers --------------------------------------------------------------
 
     private ReportsView open(ReportService service) throws Exception {
