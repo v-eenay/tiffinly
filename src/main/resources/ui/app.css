@@ -618,16 +618,6 @@
     -fx-border-color: transparent transparent -ui-border transparent;
 }
 
-/* Rows after the last record stay calm instead of reading as missing data. */
-.table-view .table-row-cell:empty {
-    -fx-background-color: -ui-surface;
-    -fx-border-color: transparent;
-}
-
-.table-view .table-row-cell:empty .table-cell {
-    -fx-border-color: transparent;
-}
-
 .table-view .table-row-cell:odd {
     -fx-background-color: -ui-row-alt;
 }
@@ -636,8 +626,29 @@
     -fx-background-color: -ui-hover;
 }
 
-.table-view .table-row-cell:selected {
+/* Rows after the last record stay calm instead of reading as missing data.
+   These rules come after the stripe and the hover tint, so they win. */
+.table-view .table-row-cell:empty,
+.table-view .table-row-cell:empty:hover {
+    -fx-background-color: -ui-surface;
+    -fx-border-color: transparent;
+}
+
+.table-view .table-row-cell:empty .table-cell {
+    -fx-border-color: transparent;
+}
+
+/* A selected row keeps dark ink, also while the table has focus. Modena paints
+   cell text from -fx-text-background-color, which follows -fx-background. */
+.table-view .table-row-cell:selected,
+.table-view .table-row-cell:selected:hover {
     -fx-background-color: -ui-accent-soft;
+    -fx-background: -ui-accent-soft;
+    -fx-selection-bar: -ui-accent-soft;
+    -fx-selection-bar-non-focused: -ui-accent-soft;
+}
+
+.table-view .table-row-cell:selected .table-cell {
     -fx-text-fill: -ui-ink;
 }
 
