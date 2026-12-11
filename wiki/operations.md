@@ -25,7 +25,7 @@ Settings screen includes Test print, Test announcement, Test display, Backup now
 
 ## Startup
 
-1. Resolve data directory and initialize DB/Flyway. On an existing DB, do not overwrite user data or rewrite committed migrations.
+1. Take the single-instance lock on `<data dir>/tiffinly.lock`. A second copy shows a blocking message and exits before any bean opens the database. Then resolve the data directory and initialize DB/Flyway. On an existing DB, do not overwrite user data or rewrite committed migrations.
 2. Run specified `PRAGMA integrity_check` off the FX thread. Require a single `ok` result. If corrupt, show a blocking error and offer restore; account for the fact a corrupt file may not support a normal safety backup.
 3. Re-queue persisted print jobs in `PENDING` or `PRINTING` and reconstruct ready-board state from committed `READY` orders. The worker must tolerate a previous physical print having succeeded before a crash.
 4. Open main window and configured customer display when available. Run automatic startup backup; failure shows warning but doesn't block normal operation. Resolve timing if startup integrity fails: never create a misleading backup of a corrupt database.

@@ -8,6 +8,8 @@ Later user requirements override the original version and deployment assumptions
 
 Tiffinly is a single-computer, offline desktop POS for one school canteen. One JVM hosts the JavaFX UI and the Spring application context. SQLite is the local system of record. There is no HTTP service, login, cloud dependency, payment gateway, LAN, or second application for the customer display in the MVP. The three priorities are a fast cashier workflow, not losing committed orders, and correct money.
 
+The app holds one exclusive operating-system lock on the data directory (`tiffinly.lock`) before Spring boots, so a second copy cannot share the database, backups, spool or devices. A second copy shows a blocking message and exits. The operating system releases the lock at process end, including after a crash.
+
 Boot sequence in the specification: resolve the data directory; open the database and run Flyway; start Spring beans; run the integrity and recovery checks; show the main window; show the display window when a second screen is configured. `Application.init()` boots Spring and `Application.start()` creates JavaFX windows. FXML controllers, if FXML is selected, are resolved by Spring through `FXMLLoader.setControllerFactory(context::getBean)`. Close the Spring context and executors during application shutdown without blocking the JavaFX application thread on slow work.
 
 ## Technology choices
