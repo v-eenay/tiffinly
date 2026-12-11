@@ -35,7 +35,7 @@ public final class RestoreChoice {
         });
         list.getSelectionModel().selectFirst();
 
-        Label hint = new Label("Newest backup first. The damaged file is kept, not deleted.");
+        Label hint = new Label("The newest backup is first. Tiffinly keeps your damaged file.");
         hint.setWrapText(true);
 
         VBox content = new VBox(8, hint, list);

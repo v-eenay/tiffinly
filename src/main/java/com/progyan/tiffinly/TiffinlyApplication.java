@@ -217,12 +217,12 @@ public class TiffinlyApplication extends Application {
         Path folder = StartupRecovery.backupsFolder(dataDir);
         List<Path> backups = StartupRecovery.restorableBackups(dataDir);
         Alert alert = Dialogs.alert(Alert.AlertType.ERROR, null,
-                "The database is damaged",
-                "Tiffinly cannot read its database, so it stopped before it opened any data.");
+                "Tiffinly cannot open its data",
+                "The saved data file is damaged. Tiffinly stopped before it changed anything.");
         alert.setContentText(backups.isEmpty()
-                ? "No usable backup was found in " + folder + ".\n"
+                ? "Tiffinly found no backup it can use in this folder:\n" + folder + "\n"
                         + "Copy a backup file into that folder, then open Tiffinly again."
-                : "Restore a backup to keep working. The damaged file is moved aside, not deleted.");
+                : "You can start again from a backup. Tiffinly keeps your damaged file.");
         ButtonType restore = new ButtonType("Restore a backup\u2026", ButtonBar.ButtonData.OK_DONE);
         ButtonType close = new ButtonType("Close", ButtonBar.ButtonData.CANCEL_CLOSE);
         if (backups.isEmpty()) {
@@ -245,13 +245,13 @@ public class TiffinlyApplication extends Application {
             StartupRecovery.stage(dataDir, candidate);
             Dialogs.alert(Alert.AlertType.INFORMATION, null,
                             "Restore is ready",
-                            "Tiffinly will close now. Open it again to finish the restore.")
+                            "Tiffinly will close now. Open Tiffinly again to finish the restore.")
                     .showAndWait();
         } catch (RuntimeException failure) {
             LOG.error("Could not stage the restore", failure);
             Dialogs.alert(Alert.AlertType.ERROR, null,
-                            "The restore did not start",
-                            "The backup was not copied. Close Tiffinly and choose another backup.")
+                            "Tiffinly could not copy the backup",
+                            "Close Tiffinly, then choose another backup.")
                     .showAndWait();
         }
     }
