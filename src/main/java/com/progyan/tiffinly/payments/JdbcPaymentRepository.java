@@ -110,16 +110,20 @@ class JdbcPaymentRepository {
     }
 
     /**
-     * Guarded cache update. Zero rows means another transaction moved the status first,
-     * or the order is gone.
+     * Guarded cache update, written first in the payment transaction. Zero rows means
+     * another transaction moved the status first, the order is cancelled, or it is gone.
      */
-    int markPaid(String orderId, String branchId, PaymentStatus expected, String now) {
+    int markPaid(String orderId, String branchId, String now) {
         return jdbc.update("UPDATE orders SET payment_status = 'PAID', updated_at = ?"
-                        + " WHERE id = ? AND branch_id = ? AND payment_status = ?",
-                now, orderId, branchId, expected.name());
+                        + " WHERE id = ? AND branch_id = ?"
+                        + " AND payment_status <> 'PAID' AND status <> 'CANCELLED'",
+                now, orderId, branchId);
     }
 
-    /** A refund is allowed only while the order is still {@code PAID}. */
+    /**
+     * A refund is allowed only while the order is still {@code PAID}; this is the first
+     * statement of the refund transaction.
+     */
     int markRefunded(String orderId, String branchId, String now) {
         return jdbc.update("UPDATE orders SET payment_status = 'REFUNDED', updated_at = ?"
                         + " WHERE id = ? AND branch_id = ? AND payment_status = 'PAID'",

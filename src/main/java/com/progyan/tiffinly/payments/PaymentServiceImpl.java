@@ -28,11 +28,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * transaction.
  *
  * <p>Each write runs in one programmatic transaction. The guarded {@code UPDATE} of
- * {@code orders.payment_status} is the first write, so two concurrent attempts cannot
- * both succeed: the loser matches no row and is rejected as a status conflict. The
- * session is read again after that write, while the write lock is held, so a session
- * cannot close between the check and the ledger row. One retry is allowed for a
- * known-rolled-back SQLite busy error; a second busy failure becomes a clear error.
+ * {@code orders.payment_status} is the first statement, so SQLite takes the write lock
+ * before any read and two concurrent attempts cannot both succeed: the loser matches no
+ * row and is rejected as a status conflict. A writer that finds the lock held waits on
+ * the busy timeout, because the transaction never upgrades a read lock to a write lock.
+ * The session and the order are read after that write, while the write lock is held, so
+ * a session cannot close between the check and the ledger row. One retry is allowed for
+ * a known-rolled-back SQLite busy error; a second busy failure becomes a clear error.
  */
 @Service
 public class PaymentServiceImpl implements PaymentService {
@@ -67,8 +69,7 @@ public class PaymentServiceImpl implements PaymentService {
         }
         String branchId = identity.branchId();
         String cleaned = reference == null || reference.isBlank() ? null : reference.trim();
-        return withBusyRetry(() -> transactions.execute(status ->
-                writePayment(branchId, orderId, method, cleaned)));
+        return withBusyRetry(() -> writePayment(branchId, orderId, method, cleaned));
     }
 
     @Override
@@ -78,8 +79,7 @@ public class PaymentServiceImpl implements PaymentService {
             throw new PaymentException(PaymentException.Reason.REASON_REQUIRED);
         }
         String branchId = identity.branchId();
-        return withBusyRetry(() -> transactions.execute(status ->
-                writeRefund(branchId, orderId, cleaned)));
+        return withBusyRetry(() -> writeRefund(branchId, orderId, cleaned));
     }
 
     @Override
@@ -102,41 +102,42 @@ public class PaymentServiceImpl implements PaymentService {
 
     private Payment writePayment(String branchId, String orderId, PaymentMethod method,
                                  String reference) {
+        String now = now();
+        // The guarded write is the first statement of the transaction: SQLite takes the
+        // write lock before any read, so a concurrent writer waits on the busy timeout
+        // instead of failing a read-to-write upgrade at once.
+        if (repository.markPaid(orderId, branchId, now) == 0) {
+            throw paymentRejection(orderId);
+        }
+        // The write lock is held, so the session cannot close and the order cannot move
+        // between these checks and the ledger row.
         CashSession session = requireOpenSession();
         Order order = requireOrder(orderId);
-        if (order.status() == OrderStatus.CANCELLED) {
-            throw new PaymentException(PaymentException.Reason.ORDER_CANCELLED);
-        }
-        if (order.paymentStatus() == PaymentStatus.PAID) {
-            throw new PaymentException(PaymentException.Reason.ALREADY_PAID);
-        }
-
-        String now = now();
-        // Guard first: it takes the write lock and rejects a concurrent attempt.
-        if (repository.markPaid(orderId, branchId, order.paymentStatus(), now) == 0) {
-            throw new PaymentException(PaymentException.Reason.STATUS_CONFLICT);
-        }
-        // The write lock is held now, so this read cannot miss a close that raced us.
-        requireStillOpen(session.id());
         // The amount is the saved total, never a caller-supplied number.
         return ledger.record(orderId, order.totalPaisa(), method, reference, session.id());
     }
 
-    private Refund writeRefund(String branchId, String orderId, String reason) {
-        CashSession session = requireOpenSession();
+    private PaymentException paymentRejection(String orderId) {
         Order order = requireOrder(orderId);
-        if (order.paymentStatus() != PaymentStatus.PAID) {
-            throw new PaymentException(PaymentException.Reason.NOT_PAID);
+        if (order.status() == OrderStatus.CANCELLED) {
+            return new PaymentException(PaymentException.Reason.ORDER_CANCELLED);
         }
+        if (order.paymentStatus() == PaymentStatus.PAID) {
+            return new PaymentException(PaymentException.Reason.ALREADY_PAID);
+        }
+        return new PaymentException(PaymentException.Reason.STATUS_CONFLICT);
+    }
+
+    private Refund writeRefund(String branchId, String orderId, String reason) {
+        String now = now();
+        // Write first for the same reason as a payment: no read-to-write upgrade.
+        if (repository.markRefunded(orderId, branchId, now) == 0) {
+            throw refundRejection(orderId);
+        }
+        CashSession session = requireOpenSession();
         Payment active = repository.activePayment(orderId, branchId)
                 .orElseThrow(() -> new PaymentException(
                         PaymentException.Reason.ACTIVE_PAYMENT_MISSING));
-
-        String now = now();
-        if (repository.markRefunded(orderId, branchId, now) == 0) {
-            throw new PaymentException(PaymentException.Reason.STATUS_CONFLICT);
-        }
-        requireStillOpen(session.id());
         String id = Ids.newId();
         repository.insertRefund(id, active.id(), orderId, session.id(), active.method(),
                 active.amountPaisa(), reason, identity.actorId(), now);
@@ -148,18 +149,18 @@ public class PaymentServiceImpl implements PaymentService {
                 .orElseThrow(() -> new IllegalStateException("the refund just inserted is missing"));
     }
 
+    private PaymentException refundRejection(String orderId) {
+        Order order = requireOrder(orderId);
+        if (order.paymentStatus() != PaymentStatus.PAID) {
+            return new PaymentException(PaymentException.Reason.NOT_PAID);
+        }
+        return new PaymentException(PaymentException.Reason.STATUS_CONFLICT);
+    }
+
     private CashSession requireOpenSession() {
         return cash.currentSession()
                 .filter(CashSession::open)
                 .orElseThrow(() -> new PaymentException(PaymentException.Reason.SESSION_REQUIRED));
-    }
-
-    /** Called after the guarded write: the session must still be the same open session. */
-    private void requireStillOpen(String sessionId) {
-        CashSession current = cash.currentSession().orElse(null);
-        if (current == null || !current.open() || !current.id().equals(sessionId)) {
-            throw new PaymentException(PaymentException.Reason.SESSION_REQUIRED);
-        }
     }
 
     private Order requireOrder(String orderId) {

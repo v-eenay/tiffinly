@@ -40,7 +40,8 @@ class DatabaseBootstrapTest {
 
                 assertThat(query(statement, "PRAGMA foreign_keys")).isEqualTo("1");
                 assertThat(query(statement, "PRAGMA journal_mode")).isEqualTo("wal");
-                assertThat(query(statement, "PRAGMA synchronous")).isEqualTo("1");
+                // FULL, not NORMAL: every committed order must survive a power cut.
+                assertThat(query(statement, "PRAGMA synchronous")).isEqualTo("2");
                 assertThat(query(statement, "PRAGMA busy_timeout")).isEqualTo("5000");
             }
         }

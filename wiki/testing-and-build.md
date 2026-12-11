@@ -35,6 +35,8 @@ Manually simulate 300 orders in 30 minutes with bursts; unplug printer during ru
 
 Performance targets: order save below 200 ms at the 95th percentile, menu screen load below 300 ms, UI never frozen during printing or announcing. State whether save measurement includes UI dispatch and commit; record dataset size, hardware, runtime and durability configuration. Device printing is asynchronous and must not be added to order-save latency.
 
+Re-run the save-latency measurement on the target computer with `./mvnw -B -ntp test -Dtest=SaveLatencyBenchmarkTest -Dtiffinly.benchmark=true`. The ordinary test run skips it. The report is printed and written to `target/benchmark/save-latency.txt`; it records the durability setting, the hardware and p50/p95/p99. The test reports the 200 ms target and never fails on a slow computer.
+
 Also run the [clean-machine installer gate](technology-and-distribution.md#release-gate) on every supported OS/CPU, with networking disconnected and no preinstalled application runtime, and the [scalability capacity checks](scalability.md#capacity-verification) with accumulated history and representative load. These are requirements to verify when an app exists, not completed tests.
 
 ## Build sequence and exit gates

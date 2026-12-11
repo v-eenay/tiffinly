@@ -20,7 +20,7 @@ import java.io.UncheckedIOException;
 public final class SqliteDataSources {
 
     private static final String PRAGMAS =
-            "foreign_keys=on&journal_mode=WAL&synchronous=NORMAL&busy_timeout=5000";
+            "foreign_keys=on&journal_mode=WAL&synchronous=FULL&busy_timeout=5000";
 
     private SqliteDataSources() {
     }
