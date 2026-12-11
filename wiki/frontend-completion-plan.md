@@ -21,7 +21,7 @@ business rule.
 | POS save, token feedback | Real | `PosView` calls `OrderService` and `PaymentService`; `PosViewTest` |
 | Orders: list, filter, search, ready/complete/cancel, pay, refund, reprint, announce | Real | `OrdersView` calls `OrderService`, `PaymentService`, `PrintService`, `AnnouncementService`; `OrdersViewTest`, `OrdersViewServicesTest` |
 | Kitchen cards and actions | Real | `KitchenView` calls `OrderService`; `KitchenViewTest` |
-| Customer ready board | Real | `ReadyBoardState` from committed events; `ReadyBoardStateTest` |
+| Customer board | Real | `CustomerBoardState` from committed events; `CustomerBoardStateTest` |
 | Reports: presets, KPIs, payment table, top items, CSV | Real | `ReportService` and `ReportsView`; `ReportServiceTest` |
 | Printer queue, receipt formatter, reprint, test print, failure banner | Real | `hardware.printer`, `PrintQueueTest`, `ReceiptFormatterTest` |
 | Announce token | Real queue and wording; OS speech unverified | `hardware.audio`, `AnnouncementServiceTest` |
@@ -145,7 +145,7 @@ order and shows the banner; search finds by token and order number after a resta
 - Goal: Kitchen query and transitions from the service; ready board driven by
   committed status events, rebuilt at startup, limited by `display_max_tokens`,
   newest first, 10-second highlight, removed on complete/cancel/preparing.
-- Files: `KitchenView`, `BoardWindow`, new `ui/board/ReadyBoardState`,
+- Files: `KitchenView`, `BoardWindow`, new `ui/board/CustomerBoardState`,
   `SettingsView` screen picker, `hardware/display` stage control.
 - Depends on: P1, P5 (announcement on ready), board decisions.
 - Exit test: start the app with ready rows and see them; a late snapshot cannot
@@ -153,10 +153,11 @@ order and shows the banner; search finds by token and order number after a resta
   screen warns and keeps POS usable; an announcement failure is a small warning.
 - **Part done 2026-12-10.** Kitchen reads `OrderService.activeOrders()` and moves
   each card with one guarded `changeStatus`, then reads again; rejected moves show a
-  short reason. The board renders `ReadyBoardState`: ready tokens newest first, capped
-  by `display_max_tokens`, filled once from the database and then only from
+  short reason. The board renders `CustomerBoardState` in three groups (`READY`,
+  `PREPARING`, `PENDING`), newest first in each, each group capped by
+  `display_max_tokens`, filled once from the database and then only from
   `OrderStatusChanged` after commit. A read that raced an event is dropped and read
-  again. A ready token is highlighted for ten seconds. The automatic announcement
+  again. A ready token is highlighted for ten seconds; the first fill is not. The automatic announcement
   moved to `hardware.audio.OrderReadyAnnouncer`, which speaks only when
   `announce_auto` is on; `OrderReadyAnnouncerTest` proves it and the board update in
   one run. Still open: the Settings screen picker for the display and removing the

@@ -20,7 +20,7 @@ import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.settings.SettingsSnapshot;
-import com.progyan.tiffinly.ui.board.ReadyBoardState;
+import com.progyan.tiffinly.ui.board.CustomerBoardState;
 import com.progyan.tiffinly.ui.component.PaymentDialog;
 import com.progyan.tiffinly.ui.component.RefundDialog;
 import com.progyan.tiffinly.ui.i18n.Strings;
@@ -335,7 +335,7 @@ class AccessibilityTest {
                     mock(OrderService.class), mock(PaymentService.class),
                     com.progyan.tiffinly.reports.ReportFixtures.service(),
                     mock(PrintService.class), mock(AnnouncementService.class),
-                    new ReadyBoardState(),
+                    new CustomerBoardState(),
                     mock(com.progyan.tiffinly.backup.BackupService.class), settingsService());
             scene[0] = new Scene(shell[0].node(), 1024, 700);
             scene[0].getStylesheets().add(

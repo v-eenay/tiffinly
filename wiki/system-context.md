@@ -44,7 +44,7 @@ This is a common path, not a mandatory order of all activities: unpaid orders ma
 | Cash session | Open/close interval with opening float, payment/refund ledger associations and a cash count. |
 | Payment / refund | Separate immutable ledger records. A refund is a full reversal of a specific active payment, not a deletion. |
 | Expected cash | Opening float plus cash payments minus cash refunds recorded in a session. |
-| Ready board | Second window showing a limited newest-first view of orders currently in `READY`; it is not the source of order state. |
+| Customer board | Second window with three groups (`READY`, `PREPARING`, `PENDING`), each limited and newest first; it shows token and state only and is not the source of order state. |
 | Audit / history | Persisted record of relevant state changes or confirmations; the seeded actor is not evidence of which real person acted. |
 
 ## Scope and limitations

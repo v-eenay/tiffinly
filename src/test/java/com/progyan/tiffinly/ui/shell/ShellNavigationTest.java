@@ -7,7 +7,7 @@ import com.progyan.tiffinly.cash.CashService;
 import com.progyan.tiffinly.hardware.audio.AnnouncementService;
 import com.progyan.tiffinly.hardware.printer.PrintService;
 import com.progyan.tiffinly.menu.Category;
-import com.progyan.tiffinly.ui.board.ReadyBoardState;
+import com.progyan.tiffinly.ui.board.CustomerBoardState;
 import com.progyan.tiffinly.menu.MenuItem;
 import com.progyan.tiffinly.menu.MenuService;
 import com.progyan.tiffinly.orders.OrderService;
@@ -175,7 +175,7 @@ class ShellNavigationTest {
                 mock(OrderService.class), mock(PaymentService.class),
                 com.progyan.tiffinly.reports.ReportFixtures.service(),
                 mock(PrintService.class), mock(AnnouncementService.class),
-                new ReadyBoardState(),
+                new CustomerBoardState(),
                 mock(com.progyan.tiffinly.backup.BackupService.class), settingsService());
     }
 

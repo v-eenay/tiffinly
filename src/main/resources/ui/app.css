@@ -870,6 +870,26 @@
     -fx-text-fill: -ui-muted;
 }
 
+.board-group {
+    -fx-spacing: 10;
+}
+
+.board-group-title {
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -ui-ink;
+}
+
+.board-count {
+    -fx-font-size: 18px;
+    -fx-text-fill: -ui-muted;
+}
+
+.board-more {
+    -fx-font-size: 14px;
+    -fx-text-fill: -ui-muted;
+}
+
 /* Scale the board to the screen it sits on. */
 .board-compact .board-title {
     -fx-font-size: 26px;
@@ -880,9 +900,24 @@
     -fx-font-size: 14px;
 }
 
-.board-compact .board-token {
+.board-compact .board-group-title,
+.board-compact .board-count {
+    -fx-font-size: 14px;
+}
+
+.board-compact .board-token-ready {
     -fx-font-size: 64px;
-    -fx-padding: 16 24 16 24;
+    -fx-padding: 12 20 12 20;
+}
+
+.board-compact .board-token-preparing {
+    -fx-font-size: 44px;
+    -fx-padding: 10 16 10 16;
+}
+
+.board-compact .board-token-waiting {
+    -fx-font-size: 36px;
+    -fx-padding: 8 14 8 14;
 }
 
 .board-compact .board-collect {
@@ -903,9 +938,24 @@
     -fx-padding: 4 12 4 12;
 }
 
-.board-large .board-token {
+.board-large .board-group-title,
+.board-large .board-count {
+    -fx-font-size: 24px;
+}
+
+.board-large .board-token-ready {
     -fx-font-size: 120px;
     -fx-padding: 32 40 32 40;
+}
+
+.board-large .board-token-preparing {
+    -fx-font-size: 72px;
+    -fx-padding: 20 28 20 28;
+}
+
+.board-large .board-token-waiting {
+    -fx-font-size: 56px;
+    -fx-padding: 16 22 16 22;
 }
 
 .board-large .board-collect {
@@ -922,15 +972,33 @@
 }
 
 .board-token {
-    -fx-background-color: -ui-surface;
-    -fx-border-color: -ui-border;
     -fx-border-width: 1;
     -fx-border-radius: 10;
     -fx-background-radius: 10;
-    -fx-padding: 24 32 24 32;
-    -fx-font-size: 88px;
+    -fx-padding: 18 26 18 26;
+    -fx-font-size: 64px;
     -fx-font-weight: bold;
-    -fx-text-fill: -ui-ink;
+}
+
+.board-token-ready {
+    -fx-font-size: 88px;
+    -fx-background-color: -status-ready-bg;
+    -fx-border-color: -status-ready-ink;
+    -fx-text-fill: -status-ready-ink;
+}
+
+.board-token-preparing {
+    -fx-font-size: 56px;
+    -fx-background-color: -status-preparing-bg;
+    -fx-border-color: -status-preparing-ink;
+    -fx-text-fill: -status-preparing-ink;
+}
+
+.board-token-waiting {
+    -fx-font-size: 44px;
+    -fx-background-color: -status-pending-bg;
+    -fx-border-color: -status-pending-ink;
+    -fx-text-fill: -status-pending-ink;
 }
 
 .board-token-new {

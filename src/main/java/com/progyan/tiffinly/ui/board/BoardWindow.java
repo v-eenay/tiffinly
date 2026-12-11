@@ -2,14 +2,19 @@ package com.progyan.tiffinly.ui.board;
 
 import com.progyan.tiffinly.orders.Order;
 import com.progyan.tiffinly.orders.OrderService;
+import com.progyan.tiffinly.orders.OrderStatus;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.motion.Motion;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.IntSupplier;
@@ -21,9 +26,10 @@ import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
-import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
@@ -31,14 +37,15 @@ import javafx.stage.Window;
 import javafx.util.Duration;
 
 /**
- * The customer ready board: the newest ready tokens on their own stage.
+ * The customer board: every active order token, in three state groups.
  *
  * <p>Full-screen on the monitor chosen in Settings when it exists; otherwise a
  * resizable window on the available screen, so the board never blocks the POS.
- * Tokens come from {@link ReadyBoardState}, which is filled from one database read
- * and then only from committed status events. A token that becomes ready while the
+ * Tokens come from {@link CustomerBoardState}, which is filled from one database read
+ * and then only from committed status events. Ready tokens are the biggest, because a
+ * customer looks for their token there first. A token that becomes ready while the
  * board is open is highlighted for ten seconds. The limit is the display count from
- * Settings.
+ * Settings, applied to each group, so waiting work never pushes a ready token away.
  */
 public final class BoardWindow {
 
@@ -47,14 +54,18 @@ public final class BoardWindow {
 
     private final Strings strings;
     private final OrderService orders;
-    private final ReadyBoardState state;
+    private final CustomerBoardState state;
     private final IntSupplier displayLimit;
     private final IntSupplier screenIndex;
     private final Supplier<String> branchName;
-    private final TilePane tokens = new TilePane();
-    private final Label empty = new Label();
+
+    private final Map<OrderStatus, FlowPane> tokenPanes = new EnumMap<>(OrderStatus.class);
+    private final Map<OrderStatus, VBox> groupBoxes = new EnumMap<>(OrderStatus.class);
+    private final Map<OrderStatus, Label> counts = new EnumMap<>(OrderStatus.class);
+    private final Map<OrderStatus, Label> overflow = new EnumMap<>(OrderStatus.class);
     private final Map<String, Long> highlightUntil = new HashMap<>();
     private final Map<String, Label> shown = new HashMap<>();
+    private final Set<String> previousReady = new HashSet<>();
     private final Timeline ticker;
     private final ExecutorService loader = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "board-loader");
@@ -64,11 +75,15 @@ public final class BoardWindow {
 
     private Stage stage;
     private VBox root;
+    private HBox lowerRow;
+    private Label empty;
     private Label clock;
-    private List<String> shownOrder = List.of();
+    private List<String> shownSignature = List.of();
     private boolean firstRender = true;
+    /** True while the first database read of this visit is in flight. */
+    private volatile boolean seeding;
 
-    public BoardWindow(Strings strings, OrderService orders, ReadyBoardState state,
+    public BoardWindow(Strings strings, OrderService orders, CustomerBoardState state,
                        IntSupplier displayLimit, IntSupplier screenIndex,
                        Supplier<String> branchName) {
         this.strings = strings;
@@ -77,15 +92,6 @@ public final class BoardWindow {
         this.displayLimit = displayLimit;
         this.screenIndex = screenIndex;
         this.branchName = branchName;
-
-        tokens.getStyleClass().add("board-tokens");
-        tokens.setHgap(22);
-        tokens.setVgap(22);
-        tokens.setAlignment(Pos.CENTER);
-
-        empty.textProperty().bind(strings.bind("board.empty"));
-        empty.getStyleClass().add("board-empty");
-        empty.setWrapText(true);
 
         ticker = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
             updateClock();
@@ -97,7 +103,11 @@ public final class BoardWindow {
 
         // Events arrive on the thread that committed the change; the board redraws on FX.
         state.addListener(() -> Platform.runLater(this::render));
-        strings.localeProperty().addListener((observable, previous, current) -> render());
+        strings.localeProperty().addListener((observable, previous, current) -> {
+            // Rebuild, so the counts and the overflow line take the new words.
+            shownSignature = List.of();
+            render();
+        });
     }
 
     /** Open the board, or bring it back to the front when it is already showing. */
@@ -127,8 +137,9 @@ public final class BoardWindow {
         }
     }
 
-    /** Reads the ready orders again; the board is rebuilt after a restart this way. */
+    /** Reads the active orders again; the board is rebuilt after a restart this way. */
     private void refresh() {
+        seeding = true;
         loader.submit(() -> {
             // A snapshot read that races an event is dropped and read again.
             for (int attempt = 0; attempt < 3; attempt++) {
@@ -137,12 +148,19 @@ public final class BoardWindow {
                 try {
                     active = orders.activeOrders();
                 } catch (RuntimeException failure) {
+                    Platform.runLater(() -> seeding = false);
                     return;
                 }
                 if (state.seed(revision, active)) {
+                    // The first fill is not a new token, so it gets no tint.
+                    Platform.runLater(() -> {
+                        seeding = false;
+                        render();
+                    });
                     return;
                 }
             }
+            Platform.runLater(() -> seeding = false);
         });
     }
 
@@ -165,15 +183,41 @@ public final class BoardWindow {
 
         HBox header = new HBox(16, branch, title, clock);
         header.setAlignment(Pos.CENTER);
+        header.getStyleClass().add("board-header");
+
+        VBox ready = group(OrderStatus.READY);
+        VBox preparing = group(OrderStatus.PREPARING);
+        VBox waiting = group(OrderStatus.PENDING);
+
+        lowerRow = new HBox(26, preparing, waiting);
+        lowerRow.getStyleClass().add("board-lower");
+        HBox.setHgrow(preparing, Priority.ALWAYS);
+        HBox.setHgrow(waiting, Priority.ALWAYS);
+        preparing.setMaxWidth(Double.MAX_VALUE);
+        waiting.setMaxWidth(Double.MAX_VALUE);
+
+        empty = new Label();
+        empty.textProperty().bind(strings.bind("board.empty"));
+        empty.getStyleClass().add("board-empty");
+        empty.setWrapText(true);
+        empty.setVisible(false);
+        empty.setManaged(false);
 
         Label collect = new Label();
         collect.textProperty().bind(strings.bind("board.collect"));
         collect.getStyleClass().add("board-collect");
         collect.setWrapText(true);
 
-        root = new VBox(28, header, tokens, empty, collect);
+        HBox collectRow = new HBox(collect);
+        collectRow.setAlignment(Pos.CENTER);
+
+        // Keep the footer at the foot of the screen, whatever the token count.
+        Region footerGap = new Region();
+        VBox.setVgrow(footerGap, Priority.ALWAYS);
+
+        root = new VBox(20, header, ready, lowerRow, empty, footerGap, collectRow);
         root.getStyleClass().add("board");
-        root.setAlignment(Pos.CENTER);
+        root.setAlignment(Pos.TOP_LEFT);
         if ("ne".equals(strings.locale().getLanguage())) {
             root.getStyleClass().add("nepali");
         }
@@ -184,7 +228,7 @@ public final class BoardWindow {
             }
         });
 
-        Scene scene = new Scene(root, 900, 580);
+        Scene scene = new Scene(root, 1100, 680);
         var stylesheet = BoardWindow.class.getResource("/ui/app.css");
         if (stylesheet != null) {
             scene.getStylesheets().add(stylesheet.toExternalForm());
@@ -197,6 +241,38 @@ public final class BoardWindow {
         stage.setTitle(strings.text("board.title"));
         stage.setScene(scene);
         stage.setOnHidden(event -> ticker.stop());
+    }
+
+    /** One state group: its name, how many orders it holds, and its tokens. */
+    private VBox group(OrderStatus status) {
+        Label title = new Label();
+        title.textProperty().bind(strings.bind(groupKey(status)));
+        title.getStyleClass().add("board-group-title");
+
+        Label count = new Label("0");
+        count.getStyleClass().addAll("board-count", "mono");
+        counts.put(status, count);
+
+        HBox header = new HBox(10, title, count);
+        header.setAlignment(Pos.CENTER_LEFT);
+
+        FlowPane tokens = new FlowPane(18, 18);
+        tokens.setAlignment(Pos.CENTER_LEFT);
+        tokens.getStyleClass().add("board-tokens");
+        tokenPanes.put(status, tokens);
+
+        Label more = new Label();
+        more.getStyleClass().add("board-more");
+        more.setVisible(false);
+        more.setManaged(false);
+        overflow.put(status, more);
+
+        VBox box = new VBox(10, header, tokens, more);
+        box.getStyleClass().addAll("board-group",
+                "board-group-" + status.name().toLowerCase(Locale.ROOT));
+        box.setFillWidth(true);
+        groupBoxes.put(status, box);
+        return box;
     }
 
     /** @return whether the board should go full screen on the chosen monitor */
@@ -221,10 +297,10 @@ public final class BoardWindow {
             return true;
         }
         stage.setFullScreen(false);
-        stage.setWidth(900);
-        stage.setHeight(580);
+        stage.setWidth(1100);
+        stage.setHeight(680);
         stage.centerOnScreen();
-        applyScale(580);
+        applyScale(680);
         return false;
     }
 
@@ -247,52 +323,101 @@ public final class BoardWindow {
     }
 
     /**
-     * Paints the visible tokens. The one-second tick only adds what changed, so a
-     * board that runs all day does not rebuild its labels every second.
+     * Paints the three groups. The one-second tick only adds what changed, so a board
+     * that runs all day does not rebuild its labels every second.
      */
     private void render() {
+        if (root == null) {
+            return;
+        }
         int limit = Math.max(1, displayLimit.getAsInt());
-        // The whole ready set, not only the visible part, so a token that was hidden
-        // by a lower limit does not flash when the limit grows.
-        List<ReadyBoardState.Token> all = state.visible(Integer.MAX_VALUE);
-        List<ReadyBoardState.Token> ready = all.subList(0, Math.min(limit, all.size()));
+        List<CustomerBoardState.Token> ready = state.visible(OrderStatus.READY, limit);
+        List<CustomerBoardState.Token> preparing =
+                state.visible(OrderStatus.PREPARING, limit);
+        List<CustomerBoardState.Token> waiting = state.visible(OrderStatus.PENDING, limit);
         long now = System.currentTimeMillis();
-        List<String> order = ready.stream().map(ReadyBoardState.Token::orderId).toList();
 
+        List<String> signature = signature(ready, preparing, waiting);
         boolean first = firstRender;
         firstRender = false;
-        if (!order.equals(shownOrder)) {
-            if (!first) {
-                for (String id : order) {
-                    if (!shownOrder.contains(id)) {
-                        highlightUntil.put(id, now + HIGHLIGHT_MILLIS);
+        if (!signature.equals(shownSignature)) {
+            if (!first && !seeding) {
+                for (CustomerBoardState.Token token : ready) {
+                    if (!previousReady.contains(token.orderId())) {
+                        highlightUntil.put(token.orderId(), now + HIGHLIGHT_MILLIS);
                     }
                 }
             }
-            shownOrder = order;
-            repaint(ready, now);
+            previousReady.clear();
+            ready.forEach(token -> previousReady.add(token.orderId()));
+            shownSignature = signature;
+            repaint(ready, preparing, waiting, now);
         }
         expireHighlights(now);
 
-        boolean isEmpty = ready.isEmpty();
-        empty.setVisible(isEmpty);
-        empty.setManaged(isEmpty);
+        boolean nothing = state.isEmpty();
+        setGroupVisible(OrderStatus.READY, !nothing);
+        setGroupVisible(OrderStatus.PREPARING, !nothing);
+        setGroupVisible(OrderStatus.PENDING, !nothing);
+        lowerRow.setVisible(!nothing);
+        lowerRow.setManaged(!nothing);
+        empty.setVisible(nothing);
+        empty.setManaged(nothing);
     }
 
-    private void repaint(List<ReadyBoardState.Token> ready, long now) {
-        int count = ready.size();
-        // Squarish grid: three tokens in one row, twelve in four columns of three.
-        tokens.setPrefColumns(count <= 3 ? Math.max(1, count)
-                : (int) Math.ceil(Math.sqrt(count)));
+    /** The ids and counts the groups show, so an unchanged board is not repainted. */
+    private List<String> signature(List<CustomerBoardState.Token> ready,
+                                   List<CustomerBoardState.Token> preparing,
+                                   List<CustomerBoardState.Token> waiting) {
+        List<String> signature = new ArrayList<>();
+        for (OrderStatus status : CustomerBoardState.SHOWN) {
+            signature.add(status.name() + "=" + state.count(status));
+            List<CustomerBoardState.Token> shownTokens = switch (status) {
+                case READY -> ready;
+                case PREPARING -> preparing;
+                default -> waiting;
+            };
+            for (CustomerBoardState.Token token : shownTokens) {
+                signature.add(token.orderId() + ":" + token.tokenNo());
+            }
+            signature.add("|");
+        }
+        return signature;
+    }
 
+    private void setGroupVisible(OrderStatus status, boolean visible) {
+        VBox box = groupBoxes.get(status);
+        if (box != null) {
+            box.setVisible(visible);
+            box.setManaged(visible);
+        }
+    }
+
+    private void repaint(List<CustomerBoardState.Token> ready,
+                         List<CustomerBoardState.Token> preparing,
+                         List<CustomerBoardState.Token> waiting, long now) {
         shown.clear();
-        List<Label> labels = new ArrayList<>(count);
-        for (ReadyBoardState.Token token : ready) {
+        fill(OrderStatus.READY, ready, now);
+        fill(OrderStatus.PREPARING, preparing, now);
+        fill(OrderStatus.PENDING, waiting, now);
+    }
+
+    private void fill(OrderStatus status, List<CustomerBoardState.Token> tokens, long now) {
+        List<Label> labels = new ArrayList<>(tokens.size());
+        for (CustomerBoardState.Token token : tokens) {
             Label label = token(token, now);
             shown.put(token.orderId(), label);
             labels.add(label);
         }
-        tokens.getChildren().setAll(labels);
+        tokenPanes.get(status).getChildren().setAll(labels);
+
+        int count = state.count(status);
+        counts.get(status).setText(Integer.toString(count));
+        int hidden = count - tokens.size();
+        Label more = overflow.get(status);
+        more.setText(hidden > 0 ? String.format(strings.text("board.more"), hidden) : "");
+        more.setVisible(hidden > 0);
+        more.setManaged(hidden > 0);
     }
 
     /** The tint leaves a token when its ten seconds run out, without a repaint. */
@@ -306,14 +431,32 @@ public final class BoardWindow {
         }
     }
 
-    private Label token(ReadyBoardState.Token token, long now) {
+    private Label token(CustomerBoardState.Token token, long now) {
         Label label = new Label("%03d".formatted(token.tokenNo()));
-        label.getStyleClass().addAll("board-token", "mono");
+        label.getStyleClass().addAll("board-token", "mono", groupStyle(token.status()));
+        label.setAccessibleText(strings.text(groupKey(token.status())) + " " + label.getText());
         Long until = highlightUntil.get(token.orderId());
         if (until != null && until > now) {
             label.getStyleClass().add("board-token-new");
             Motion.highlight(label);
         }
         return label;
+    }
+
+    private static String groupKey(OrderStatus status) {
+        return switch (status) {
+            case READY -> "board.readyGroup";
+            case PREPARING -> "board.preparingGroup";
+            default -> "board.waitingGroup";
+        };
+    }
+
+    /** The screen says "waiting", the status is PENDING; keep the two names apart. */
+    private static String groupStyle(OrderStatus status) {
+        return switch (status) {
+            case READY -> "board-token-ready";
+            case PREPARING -> "board-token-preparing";
+            default -> "board-token-waiting";
+        };
     }
 }

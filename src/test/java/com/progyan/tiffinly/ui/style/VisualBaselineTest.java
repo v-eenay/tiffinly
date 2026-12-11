@@ -21,7 +21,7 @@ import com.progyan.tiffinly.settings.PaymentMode;
 import com.progyan.tiffinly.settings.ReceiptMode;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.settings.SettingsSnapshot;
-import com.progyan.tiffinly.ui.board.ReadyBoardState;
+import com.progyan.tiffinly.ui.board.CustomerBoardState;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.motion.Motion;
 import com.progyan.tiffinly.ui.shell.Shell;
@@ -224,7 +224,7 @@ class VisualBaselineTest {
                 orderService(), mock(PaymentService.class),
                 com.progyan.tiffinly.reports.ReportFixtures.service(),
                 mock(PrintService.class), mock(AnnouncementService.class),
-                new ReadyBoardState(),
+                new CustomerBoardState(),
                 mock(com.progyan.tiffinly.backup.BackupService.class), settingsService(),
                 // One display, so the Settings baseline does not change with the hardware.
                 () -> List.of(javafx.stage.Screen.getPrimary()));

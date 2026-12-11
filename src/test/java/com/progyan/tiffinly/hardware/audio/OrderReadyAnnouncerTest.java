@@ -18,7 +18,7 @@ import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.orders.OrderStatus;
 import com.progyan.tiffinly.orders.OrderStatusChanged;
 import com.progyan.tiffinly.settings.ReceiptMode;
-import com.progyan.tiffinly.ui.board.ReadyBoardState;
+import com.progyan.tiffinly.ui.board.CustomerBoardState;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.settings.SettingsSnapshot;
 import java.io.IOException;
@@ -67,7 +67,7 @@ class OrderReadyAnnouncerTest {
     AnnouncementService announcements;
 
     @Autowired
-    ReadyBoardState board;
+    CustomerBoardState board;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -113,8 +113,8 @@ class OrderReadyAnnouncerTest {
 
         verify(gateway, timeout(3000)).speak("Token number 0 0 1 is ready.");
         // The same committed event reaches the customer board.
-        org.assertj.core.api.Assertions.assertThat(board.visible(10))
-                .extracting(ReadyBoardState.Token::tokenNo)
+        org.assertj.core.api.Assertions.assertThat(board.visible(OrderStatus.READY, 10))
+                .extracting(CustomerBoardState.Token::tokenNo)
                 .contains(1);
 
         // The order is unpaid, so completion carries the operator confirmation.

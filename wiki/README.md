@@ -17,6 +17,7 @@ For implementation details, read [architecture](architecture.md), [service flows
 
 - [Frontend plan](frontend-plan.md): screen inventory, demo state and the order the frontend is finished in.
 - [Frontend completion plan](frontend-completion-plan.md): what is real, what still runs on sample data, and the packages that make every screen use the real services.
+- [Customer board, live menu and kitchen states plan](customer-board-and-kitchen-plan.md): proposed design for a three-state customer board, live POS menu refresh and the full kitchen state set.
 - [Design language](design.md): palette, typography, spacing, icons, components, UX rules and the per-screen checklist.
 - [POS and screens](ui.md): cashier, kitchen, navigation, shortcuts and UI states.
 - [Printer, audio and display](hardware.md): gateway contracts, queues, failure handling and recovery.

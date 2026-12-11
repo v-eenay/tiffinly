@@ -17,7 +17,7 @@ Source: specification sections 4.5 and 11-13. All slow database, filesystem and 
 | `announce_digit_mode` | `DIGITS` | `DIGITS` or `NUMBER`. |
 | `audio_volume` | `80` | Output volume; backend support/range must be verified. |
 | `display_screen_index` | `1` | Chosen monitor index, subject to availability. |
-| `display_max_tokens` | `12` | Maximum visible ready tokens. |
+| `display_max_tokens` | `12` | Maximum visible tokens in each board group. |
 | `backup_dir` | `<data dir>/backups` | Configurable local/USB backup destination. |
 | `backup_keep` | `30` | Number of newest automatic backups retained. |
 

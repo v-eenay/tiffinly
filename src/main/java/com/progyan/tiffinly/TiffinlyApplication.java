@@ -19,7 +19,7 @@ import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.component.BrandMark;
 import com.progyan.tiffinly.ui.component.Dialogs;
 import com.progyan.tiffinly.ui.component.RestoreChoice;
-import com.progyan.tiffinly.ui.board.ReadyBoardState;
+import com.progyan.tiffinly.ui.board.CustomerBoardState;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.motion.Motion;
 import com.progyan.tiffinly.ui.shell.Shell;
@@ -155,7 +155,7 @@ public class TiffinlyApplication extends Application {
                 context.getBean(ReportService.class),
                 printService,
                 announcementService,
-                context.getBean(ReadyBoardState.class),
+                context.getBean(CustomerBoardState.class),
                 context.getBean(BackupService.class),
                 settingsService);
 
