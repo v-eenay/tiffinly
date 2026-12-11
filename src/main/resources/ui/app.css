@@ -791,6 +791,10 @@
 
 /* Kitchen ------------------------------------------------------------------ */
 
+.kitchen-filters {
+    -fx-padding: 2 0 2 0;
+}
+
 .kitchen-grid {
     -fx-padding: 0;
 }

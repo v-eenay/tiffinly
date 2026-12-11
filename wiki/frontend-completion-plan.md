@@ -20,7 +20,7 @@ business rule.
 | POS catalogue, cart, save and token | Real menu and orders; cart is UI state | `PosView`, `CartModel` |
 | POS save, token feedback | Real | `PosView` calls `OrderService` and `PaymentService`; `PosViewTest` |
 | Orders: list, filter, search, ready/complete/cancel, pay, refund, reprint, announce | Real | `OrdersView` calls `OrderService`, `PaymentService`, `PrintService`, `AnnouncementService`; `OrdersViewTest`, `OrdersViewServicesTest` |
-| Kitchen cards and actions | Real | `KitchenView` calls `OrderService`; `KitchenViewTest` |
+| Kitchen cards, filters and actions | Real | `KitchenView` calls `OrderService`; `KitchenViewTest` |
 | Customer board | Real | `CustomerBoardState` from committed events; `CustomerBoardStateTest` |
 | Reports: presets, KPIs, payment table, top items, CSV | Real | `ReportService` and `ReportsView`; `ReportServiceTest` |
 | Printer queue, receipt formatter, reprint, test print, failure banner | Real | `hardware.printer`, `PrintQueueTest`, `ReceiptFormatterTest` |

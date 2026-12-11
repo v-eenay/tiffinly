@@ -11,6 +11,7 @@ import com.progyan.tiffinly.payments.PaymentException;
 import com.progyan.tiffinly.payments.PaymentMethod;
 import com.progyan.tiffinly.payments.PaymentService;
 import com.progyan.tiffinly.ui.component.Dialogs;
+import com.progyan.tiffinly.ui.component.OrderDialogs;
 import com.progyan.tiffinly.ui.component.EmptyState;
 import com.progyan.tiffinly.ui.component.PaymentDialog;
 import com.progyan.tiffinly.ui.component.RefundDialog;
@@ -688,23 +689,11 @@ public final class OrdersView extends BorderPane implements ShownView {
         if (order == null) {
             return;
         }
-        if (order.paymentStatus() == PaymentStatus.UNPAID && !confirmUnpaid()) {
+        if (order.paymentStatus() == PaymentStatus.UNPAID
+                && !OrderDialogs.confirmUnpaid(owner(), strings)) {
             return;
         }
         moveSelected(OrderStatus.COMPLETED, null, order.paymentStatus() == PaymentStatus.UNPAID);
-    }
-
-    private boolean confirmUnpaid() {
-        ButtonType complete = new ButtonType(
-                strings.text("orders.confirm.yes"), ButtonBar.ButtonData.OK_DONE);
-        ButtonType keep = new ButtonType(
-                strings.text("orders.confirm.no"), ButtonBar.ButtonData.CANCEL_CLOSE);
-        Alert alert = Dialogs.alert(Alert.AlertType.CONFIRMATION, owner(),
-                strings.text("orders.confirm.unpaidTitle"),
-                strings.text("orders.confirm.unpaidHeader"));
-        alert.getButtonTypes().setAll(complete, keep);
-        Dialogs.styleButton(alert.getDialogPane(), complete, "action-primary");
-        return alert.showAndWait().filter(chosen -> chosen == complete).isPresent();
     }
 
     private void askCancel() {
@@ -712,45 +701,8 @@ public final class OrdersView extends BorderPane implements ShownView {
         if (order == null) {
             return;
         }
-        TextField reason = new TextField();
-        reason.getStyleClass().addAll("text-field", "cancel-reason");
-        Label error = new Label(strings.text("orders.cancel.reasonRequired"));
-        error.getStyleClass().add("error-text");
-        error.setVisible(false);
-        error.setManaged(false);
-
-        Label note = new Label(strings.text("orders.cancel.note"));
-        note.getStyleClass().add("hint");
-        note.setWrapText(true);
-
-        Label reasonLabel = new Label(strings.text("orders.cancel.reason"));
-        reasonLabel.setLabelFor(reason);
-        reason.setAccessibleText(reasonLabel.getText());
-        VBox form = new VBox(8,
-                new Label(strings.text("orders.cancel.header")),
-                reasonLabel,
-                reason,
-                error,
-                note);
-        form.setPadding(new Insets(12));
-
-        ButtonType cancel = new ButtonType(
-                strings.text("orders.cancel"), ButtonBar.ButtonData.OK_DONE);
-        Dialog<String> dialog = Dialogs.form(owner(), strings.text("orders.cancel.title"), form,
-                cancel, Dialogs.cancel(strings.text("orders.keep")), "action-danger");
-
-        Node okButton = dialog.getDialogPane().lookupButton(cancel);
-        okButton.addEventFilter(ActionEvent.ACTION, event -> {
-            if (reason.getText() == null || reason.getText().isBlank()) {
-                error.setVisible(true);
-                error.setManaged(true);
-                event.consume();
-            }
-        });
-        dialog.setResultConverter(chosen -> chosen == cancel ? reason.getText().trim() : null);
-
-        Platform.runLater(reason::requestFocus);
-        dialog.showAndWait().ifPresent(text -> moveSelected(OrderStatus.CANCELLED, text, false));
+        OrderDialogs.cancelReason(owner(), strings)
+                .ifPresent(text -> moveSelected(OrderStatus.CANCELLED, text, false));
     }
 
     private void moveSelected(OrderStatus next, String reason, boolean unpaidConfirmed) {

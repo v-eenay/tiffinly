@@ -1,11 +1,12 @@
 # Customer board, live menu and kitchen states plan
 
-> **Status 2026-12-11 — the board slice is built; the kitchen and the live menu event
-> are not.** The three decisions in section 2 are approved and recorded in the
-> [open decisions](open-decisions.md) log. Sections 1 and 3 describe the state before
-> the build; the board now has three groups with one limit per group and the new words
-> in English and Nepali. The source [domain rules](domain.md) and the decision log stay
-> the authority.
+> **Status 2026-12-11 — the board and kitchen slices are built; the live menu event is
+> not.** The three decisions in section 2 are approved and recorded in the
+> [open decisions](open-decisions.md) log. Sections 1, 3 and 4 describe the state before
+> the build. The board now has three groups with one limit per group, and the kitchen
+> now has a filter row with counts and the moves each state allows, including the
+> unpaid-complete confirmation. Both have the new words in English and Nepali. The
+> source [domain rules](domain.md) and the decision log stay the authority.
 
 ## Goal
 
