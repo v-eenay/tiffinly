@@ -1,5 +1,6 @@
 package com.progyan.tiffinly.ui.screen;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -56,6 +57,13 @@ class CashViewTest {
             assertNotNull(view.lookup(".cash-open"), "the operator can open a session");
             assertNull(view.lookup(".cash-close"));
             assertNull(view.lookup(".cash-summary"));
+            assertEquals(1, view.lookupAll(".cash-pane").size(),
+                    "with no session, one card holds the form and no hollow box sits beside it");
+            long instructions = view.lookupAll(".hint").stream()
+                    .map(node -> ((Label) node).getText())
+                    .filter("Count the cash in the drawer before the first order."::equals)
+                    .count();
+            assertEquals(1, instructions, "the instruction is not said twice");
         });
     }
 

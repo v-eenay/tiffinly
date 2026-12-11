@@ -32,7 +32,7 @@
     -ui-secondary-hover: #f2d4c6;
     -ui-focus: #252823;
     -ui-disabled-surface: #f1efe7;
-    -ui-disabled-ink: #83867d;   /* 3.2:1 on the disabled surface */
+    -ui-disabled-ink: #686b63;   /* 4.7:1 on the disabled surface */
     -status-pending-ink: #8a5a14;
     -status-pending-bg: #f6ebd3;
     -status-preparing-ink: #35566f;

@@ -158,13 +158,19 @@ public final class CashView extends BorderPane implements ShownView {
             left = summaryPane(closedSession);
             right = openForm();
         } else {
+            // Nothing to compare yet, so one card holds the open form. Two cards would
+            // repeat the same instruction and leave a hollow box beside it.
             left = openForm();
-            right = idlePane();
+            right = null;
         }
         grow(left);
-        grow(right);
         columns.add(left, 0, 0);
-        columns.add(right, 1, 0);
+        if (right == null) {
+            GridPane.setColumnSpan(left, 2);
+        } else {
+            grow(right);
+            columns.add(right, 1, 0);
+        }
     }
 
     private static void grow(Node node) {
@@ -187,12 +193,6 @@ public final class CashView extends BorderPane implements ShownView {
                 valueRow("cash.activeOrders", activeOrdersValue),
                 hintLabel("cash.preview.hint"));
         pane.getStyleClass().addAll("surface", "cash-pane", "cash-overview");
-        return pane;
-    }
-
-    private Node idlePane() {
-        VBox pane = new VBox(10, sectionTitle("cash.session"), hintLabel("cash.open.hint"));
-        pane.getStyleClass().addAll("surface", "cash-pane");
         return pane;
     }
 

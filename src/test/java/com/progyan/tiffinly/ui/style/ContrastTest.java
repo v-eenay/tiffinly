@@ -13,7 +13,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Guards the colour tokens against the contrast rule in wiki/design.md: text at
- * least 4.5:1, large text and disabled text at least 3:1, borders at least 1.5:1.
+ * least 4.5:1, borders at least 1.5:1. Disabled text is small text, so it meets
+ * the same 4.5:1 rule.
  *
  * <p>The test reads the token block, so a value cannot quietly drift below the
  * threshold during a restyle.
@@ -51,7 +52,7 @@ class ContrastTest {
     void disabledTextAndBordersStayVisible() throws IOException {
         Map<String, String> tokens = tokens();
 
-        pair(tokens, "ui-disabled-ink", "ui-disabled-surface", 3.0);
+        pair(tokens, "ui-disabled-ink", "ui-disabled-surface", 4.5);
         pair(tokens, "ui-border", "ui-bg", 1.5);
         pair(tokens, "ui-border", "ui-surface", 1.5);
     }
