@@ -209,8 +209,9 @@ order and shows the banner; search finds by token and order number after a resta
   start; the old file and its sidecars move to one `before-restore` name. Settings
   now has Backup now, Restore, Test announcement and Test display, a monitor choice
   with a missing-screen warning, and the printer failure reason; the demo reset and
-  every "not built" note are gone. Still open: restore of a corrupt live database at
-  startup, and the automatic snapshot on session close and exit. Unverified: no real
+  every "not built" note are gone. Startup now blocks on a damaged database and
+  offers the checked snapshots in `<data dir>/backups`. Still open: the automatic
+  snapshot on session close and exit. Unverified: no real
   printer, speaker or second monitor was tried, and the FileChooser dialogs were not
   driven in a test.
 

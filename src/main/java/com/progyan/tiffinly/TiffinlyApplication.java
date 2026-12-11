@@ -1,8 +1,12 @@
 package com.progyan.tiffinly;
 
+import com.progyan.tiffinly.backup.BackupFiles;
 import com.progyan.tiffinly.backup.BackupService;
+import com.progyan.tiffinly.backup.CorruptDatabaseException;
+import com.progyan.tiffinly.backup.DatabaseCheck;
+import com.progyan.tiffinly.backup.StartupRecovery;
 import com.progyan.tiffinly.cash.CashService;
-import com.progyan.tiffinly.common.config.AppDirectories;
+import com.progyan.tiffinly.common.config.AppSettings;
 import com.progyan.tiffinly.common.config.InstanceAlreadyRunningException;
 import com.progyan.tiffinly.common.config.InstanceLock;
 import com.progyan.tiffinly.hardware.audio.AnnouncementService;
@@ -14,6 +18,7 @@ import com.progyan.tiffinly.reports.ReportService;
 import com.progyan.tiffinly.settings.SettingsService;
 import com.progyan.tiffinly.ui.component.BrandMark;
 import com.progyan.tiffinly.ui.component.Dialogs;
+import com.progyan.tiffinly.ui.component.RestoreChoice;
 import com.progyan.tiffinly.ui.board.ReadyBoardState;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import com.progyan.tiffinly.ui.motion.Motion;
@@ -24,6 +29,8 @@ import javafx.application.Platform;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import org.springframework.boot.SpringApplication;
@@ -33,9 +40,13 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.Environment;
 
 import java.net.URL;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -54,8 +65,10 @@ public class TiffinlyApplication extends Application {
     private static final Logger LOG = LoggerFactory.getLogger(TiffinlyApplication.class);
 
     private ConfigurableApplicationContext context;
+    private Path dataDir;
     private InstanceLock instanceLock;
     private InstanceAlreadyRunningException alreadyRunning;
+    private CorruptDatabaseException damaged;
     private PrintService printService;
     private AnnouncementService announcementService;
     private ExecutorService languageSaver;
@@ -71,29 +84,45 @@ public class TiffinlyApplication extends Application {
         try {
             context = new SpringApplicationBuilder(TiffinlyApplication.class)
                     .headless(false)
-                    .initializers(this::lockDataDirectory)
+                    .initializers(this::prepareDataDirectory)
                     .run(args);
         } catch (RuntimeException failure) {
-            InstanceAlreadyRunningException running = alreadyRunningCause(failure);
-            if (running == null) {
-                throw failure;
+            alreadyRunning = causeOf(failure, InstanceAlreadyRunningException.class);
+            if (alreadyRunning != null) {
+                // Do not boot: the other copy owns the database, the spool and the devices.
+                LOG.warn("Tiffinly is already open on {}", alreadyRunning.lockFile());
+                return;
             }
-            // Do not boot: the other copy owns the database, the spool and the devices.
-            alreadyRunning = running;
-            LOG.warn("Tiffinly is already open on {}", running.lockFile());
+            damaged = causeOf(failure, CorruptDatabaseException.class);
+            if (damaged != null) {
+                // No bean touched the damaged file, so no misleading backup was written.
+                LOG.error("The database is damaged: {}", damaged.detail());
+                return;
+            }
+            throw failure;
         }
     }
 
-    /** Takes the single-instance lock before any bean opens the database. */
-    private void lockDataDirectory(ConfigurableApplicationContext context) {
-        String configured = context.getEnvironment().getProperty("tiffinly.data-dir");
-        instanceLock = InstanceLock.acquire(AppDirectories.resolveDataDir(configured));
+    /**
+     * Before any bean opens the database: take the single-instance lock, install a
+     * staged restore, then prove the live file passes the full integrity check.
+     */
+    private void prepareDataDirectory(ConfigurableApplicationContext context) {
+        Environment environment = context.getEnvironment();
+        AppSettings settings = new AppSettings(
+                environment.getProperty("tiffinly.data-dir"),
+                environment.getProperty("tiffinly.db-file"),
+                environment.getProperty("tiffinly.pool-size", Integer.class, 0));
+        dataDir = settings.resolvedDataDir();
+        instanceLock = InstanceLock.acquire(dataDir);
+        BackupFiles.applyPendingRestore(dataDir, settings.databaseFile());
+        DatabaseCheck.requireHealthy(settings.databaseFile());
     }
 
-    private static InstanceAlreadyRunningException alreadyRunningCause(Throwable failure) {
+    private static <T extends Throwable> T causeOf(Throwable failure, Class<T> type) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof InstanceAlreadyRunningException running) {
-                return running;
+            if (type.isInstance(cause)) {
+                return type.cast(cause);
             }
         }
         return null;
@@ -107,6 +136,10 @@ public class TiffinlyApplication extends Application {
                             "Close the other Tiffinly window, then open this one again.")
                     .showAndWait();
             Platform.exit();
+            return;
+        }
+        if (damaged != null) {
+            recoverFromCorruption();
             return;
         }
         SettingsService settingsService = context.getBean(SettingsService.class);
@@ -174,6 +207,53 @@ public class TiffinlyApplication extends Application {
                 LOG.warn("The startup backup failed", failure);
             }
         });
+    }
+
+    /**
+     * A damaged database stops normal startup. Offer the backups that pass the full
+     * check, stage one, then exit; the next start installs it and keeps the damaged file.
+     */
+    private void recoverFromCorruption() {
+        Path folder = StartupRecovery.backupsFolder(dataDir);
+        List<Path> backups = StartupRecovery.restorableBackups(dataDir);
+        Alert alert = Dialogs.alert(Alert.AlertType.ERROR, null,
+                "The database is damaged",
+                "Tiffinly cannot read its database, so it stopped before it opened any data.");
+        alert.setContentText(backups.isEmpty()
+                ? "No usable backup was found in " + folder + ".\n"
+                        + "Copy a backup file into that folder, then open Tiffinly again."
+                : "Restore a backup to keep working. The damaged file is moved aside, not deleted.");
+        ButtonType restore = new ButtonType("Restore a backup\u2026", ButtonBar.ButtonData.OK_DONE);
+        ButtonType close = new ButtonType("Close", ButtonBar.ButtonData.CANCEL_CLOSE);
+        if (backups.isEmpty()) {
+            alert.getButtonTypes().setAll(close);
+        } else {
+            alert.getButtonTypes().setAll(restore, close);
+            Dialogs.styleButton(alert.getDialogPane(), restore, "action-danger");
+        }
+        boolean wantsRestore = !backups.isEmpty()
+                && alert.showAndWait().filter(button -> button == restore).isPresent();
+        if (wantsRestore) {
+            Optional<Path> chosen = RestoreChoice.choose(backups);
+            chosen.ifPresent(this::stageRecovery);
+        }
+        Platform.exit();
+    }
+
+    private void stageRecovery(Path candidate) {
+        try {
+            StartupRecovery.stage(dataDir, candidate);
+            Dialogs.alert(Alert.AlertType.INFORMATION, null,
+                            "Restore is ready",
+                            "Tiffinly will close now. Open it again to finish the restore.")
+                    .showAndWait();
+        } catch (RuntimeException failure) {
+            LOG.error("Could not stage the restore", failure);
+            Dialogs.alert(Alert.AlertType.ERROR, null,
+                            "The restore did not start",
+                            "The backup was not copied. Close Tiffinly and choose another backup.")
+                    .showAndWait();
+        }
     }
 
     @Override

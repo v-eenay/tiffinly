@@ -26,7 +26,7 @@ Settings screen includes Test print, Test announcement, Test display, Backup now
 ## Startup
 
 1. Take the single-instance lock on `<data dir>/tiffinly.lock`. A second copy shows a blocking message and exits before any bean opens the database. Then resolve the data directory and initialize DB/Flyway. On an existing DB, do not overwrite user data or rewrite committed migrations.
-2. Run specified `PRAGMA integrity_check` off the FX thread. Require a single `ok` result. If corrupt, show a blocking error and offer restore; account for the fact a corrupt file may not support a normal safety backup.
+2. Run specified `PRAGMA integrity_check` off the FX thread. Require a single `ok` result. If corrupt, show a blocking error and offer restore; account for the fact a corrupt file may not support a normal safety backup. **Decided 2026-12-11:** the full check runs before Spring and Flyway, after the instance lock and any staged restore. A damaged file stops startup, so no backup of it is written. The window lists only files in `<data dir>/backups` that pass the full check; the chosen one is staged, and the app closes. The next start installs it and moves the damaged file and its sidecars to one `before-restore` name. The message is English only, because the language setting is inside the damaged database.
 3. Re-queue persisted print jobs in `PENDING` or `PRINTING` and reconstruct ready-board state from committed `READY` orders. The worker must tolerate a previous physical print having succeeded before a crash.
 4. Open main window and configured customer display when available. Run automatic startup backup; failure shows warning but doesn't block normal operation. Resolve timing if startup integrity fails: never create a misleading backup of a corrupt database.
 
@@ -48,7 +48,7 @@ Specified intent: select backup, validate integrity and compatible schema, save 
 
 Corruption and safety-copy fallback, exact atomic replacement behavior, OS-specific file locking and rollback if restart fails remain open. In particular, do not delete or pair stale `-wal`/`-shm` files with a different database blindly. Test interrupted restore and failure at each step on the target OS; the source does not specify enough to claim a complete restore algorithm.
 
-**Decided 2026-12-10 for a running app:** Settings checks the chosen file, writes a `tiffinly-safety-*` snapshot of the current data, then copies the candidate to `restore-pending.db` and writes the `restore.pending` marker. The next start replaces the database before the pool opens, moving the old file and its sidecars to one `tiffinly-before-restore-*` name; a failure puts the old file back. The chosen backup is never modified. Restoring a corrupt live database at startup remains open.
+**Decided 2026-12-10 for a running app:** Settings checks the chosen file, writes a `tiffinly-safety-*` snapshot of the current data, then copies the candidate to `restore-pending.db` and writes the `restore.pending` marker. The next start replaces the database before the pool opens, moving the old file and its sidecars to one `tiffinly-before-restore-*` name; a failure puts the old file back. The chosen backup is never modified. A corrupt live database at startup follows the rule in step 2: the full check runs before Spring, and the chosen backup is staged as above.
 
 ## Failure reference
 

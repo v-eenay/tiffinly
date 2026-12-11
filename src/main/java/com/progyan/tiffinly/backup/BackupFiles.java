@@ -91,6 +91,38 @@ public final class BackupFiles {
     }
 
     /**
+     * Copies a checked backup to {@link #PENDING} and writes the marker, so the next
+     * start installs it. The copy lands under a spare name first, so an interrupted
+     * copy can never leave a marker pointing at half a database.
+     *
+     * @return the staged file
+     */
+    public static Path stage(Path dataDir, Path candidate) {
+        Path chosen = candidate.toAbsolutePath().normalize();
+        Path pending = dataDir.resolve(PENDING);
+        Path part = dataDir.resolve(PENDING + ".part");
+        if (!Files.isRegularFile(chosen) || chosen.equals(pending)) {
+            throw new BackupException(BackupException.Reason.CANDIDATE_INVALID,
+                    "Choose a database backup file.");
+        }
+        try {
+            Files.copy(chosen, part, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(part, pending, StandardCopyOption.REPLACE_EXISTING);
+            Files.writeString(dataDir.resolve(MARKER),
+                    PENDING + System.lineSeparator());
+            return pending;
+        } catch (IOException failure) {
+            try {
+                Files.deleteIfExists(part);
+            } catch (IOException ignored) {
+                // The spare file is ignored by every reader.
+            }
+            throw new BackupException(BackupException.Reason.RESTORE_FAILED,
+                    "Could not stage the restore: " + failure.getMessage(), failure);
+        }
+    }
+
+    /**
      * Installs the staged restore, if a marker asks for it. Runs before the pool opens.
      * The current database and its WAL sidecars move to one {@code before-restore}
      * name; on any failure the current database is put back and nothing is lost.
