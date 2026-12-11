@@ -231,8 +231,11 @@ public class TiffinlyApplication extends Application {
             alert.getButtonTypes().setAll(restore, close);
             Dialogs.styleButton(alert.getDialogPane(), restore, "action-danger");
         }
+        // Always show the alert: with no backup, the list is empty and the operator
+        // still has to see why. A short-circuit here used to skip the dialog.
+        Optional<ButtonType> answer = alert.showAndWait();
         boolean wantsRestore = !backups.isEmpty()
-                && alert.showAndWait().filter(button -> button == restore).isPresent();
+                && answer.filter(button -> button == restore).isPresent();
         if (wantsRestore) {
             Optional<Path> chosen = RestoreChoice.choose(backups);
             chosen.ifPresent(this::stageRecovery);
