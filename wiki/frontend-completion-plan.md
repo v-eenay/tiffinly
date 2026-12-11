@@ -258,9 +258,11 @@ bundles. `AccessibilityTest` has a sixth test that builds `PaymentDialog` and
 `RefundDialog` without showing them, then checks every field name, the text of every
 payment method, the base style of every button and the new 40px dialog button height.
 The full suite is 174 tests. The [visual audit](visual-audit.md) is re-issued: all 65
-findings closed, 8.5/10, and six new items (N-01 to N-06). Still open: the real
-screen-reader run, the five-user first-glance test, a native-speaker copy review, the
-Kitchen space at 1920px, the `रू` mono face, and the hardware paths.
+findings closed, 8.5/10, and six new items (N-01 to N-06). N-01 closed on 2026-12-11:
+the Kitchen cards now share the row from 1600px up, with even rows and an unclipped
+long order; eight Kitchen baselines were regenerated and reviewed, and the suite is
+177 tests. Still open: the real screen-reader run, the five-user first-glance test, a
+native-speaker copy review, the `रू` mono face, and the hardware paths.
 
 ## Order and estimate
 

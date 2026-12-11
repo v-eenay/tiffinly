@@ -225,7 +225,9 @@ class VisualBaselineTest {
                 com.progyan.tiffinly.reports.ReportFixtures.service(),
                 mock(PrintService.class), mock(AnnouncementService.class),
                 new ReadyBoardState(),
-                mock(com.progyan.tiffinly.backup.BackupService.class), settingsService());
+                mock(com.progyan.tiffinly.backup.BackupService.class), settingsService(),
+                // One display, so the Settings baseline does not change with the hardware.
+                () -> List.of(javafx.stage.Screen.getPrimary()));
     }
 
     /** Orders reads saved orders; three rows keep its baseline meaningful. */

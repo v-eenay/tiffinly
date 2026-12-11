@@ -41,14 +41,17 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.stage.Screen;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * The application shell: one content area, a left navigation rail of seven
@@ -73,6 +76,7 @@ public final class Shell {
     private final ReadyBoardState readyBoard;
     private final BackupService backupService;
     private final SettingsService settingsService;
+    private final Supplier<List<Screen>> screens;
     private final BoardWindow board;
     private final BorderPane root = new BorderPane();
     private final StackPane content = new StackPane();
@@ -88,7 +92,24 @@ public final class Shell {
                  AnnouncementService announcementService,
                  ReadyBoardState readyBoard, BackupService backupService,
                  SettingsService settingsService) {
+        this(strings, menuService, cashService, orderService, paymentService, reportService,
+                printService, announcementService, readyBoard, backupService, settingsService,
+                Screen::getScreens);
+    }
+
+    /**
+     * @param screens the displays the Settings picker offers; the app passes the real
+     *                ones, and a visual test passes a fixed list so its baseline does
+     *                not change when a monitor is plugged in
+     */
+    public Shell(Strings strings, MenuService menuService, CashService cashService,
+                 OrderService orderService, PaymentService paymentService,
+                 ReportService reportService, PrintService printService,
+                 AnnouncementService announcementService,
+                 ReadyBoardState readyBoard, BackupService backupService,
+                 SettingsService settingsService, Supplier<List<Screen>> screens) {
         this.strings = strings;
+        this.screens = screens;
         this.menuService = menuService;
         this.cashService = cashService;
         this.orderService = orderService;
@@ -249,7 +270,7 @@ public final class Shell {
             case CASH -> new CashView(strings, cashService);
             case REPORTS -> new ReportsView(strings, reportService, this::businessToday);
             case SETTINGS -> new SettingsView(strings, settingsService, printService,
-                    announcementService, backupService, this::showBoard);
+                    announcementService, backupService, this::showBoard, screens);
         };
     }
 

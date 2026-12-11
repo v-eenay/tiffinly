@@ -28,6 +28,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
@@ -79,6 +80,7 @@ public final class SettingsView extends BorderPane {
     private final AnnouncementService announcements;
     private final BackupService backups;
     private final Runnable openBoard;
+    private final Supplier<List<Screen>> screens;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "settings-screen");
@@ -129,7 +131,20 @@ public final class SettingsView extends BorderPane {
     public SettingsView(Strings strings, SettingsService settings, PrintService printService,
                         AnnouncementService announcements, BackupService backups,
                         Runnable openBoard) {
+        this(strings, settings, printService, announcements, backups, openBoard,
+                Screen::getScreens);
+    }
+
+    /**
+     * @param screens where the board screen picker reads the displays; the shell
+     *                passes the real ones, and a test can pass a fixed list so the
+     *                result does not change with the hardware
+     */
+    public SettingsView(Strings strings, SettingsService settings, PrintService printService,
+                        AnnouncementService announcements, BackupService backups,
+                        Runnable openBoard, Supplier<List<Screen>> screens) {
         this.strings = strings;
+        this.screens = screens;
         this.settings = settings;
         this.printService = printService;
         this.announcements = announcements;
@@ -675,7 +690,7 @@ public final class SettingsView extends BorderPane {
 
     /** The screens can be plugged in or removed while the app runs. */
     private void refreshScreens() {
-        List<Screen> screens = List.copyOf(Screen.getScreens());
+        List<Screen> screens = List.copyOf(this.screens.get());
         Integer selected = boardScreen.getValue();
         // The stored screen stays selectable even when it is unplugged, so it can be seen.
         int highest = Math.max(screens.size() - 1, selected == null ? 0 : selected);

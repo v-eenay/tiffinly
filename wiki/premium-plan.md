@@ -289,11 +289,12 @@ five-user first-glance test, and the fresh re-audit.
 | A 10 is still an opinion | Goal moves | The eight gates are the contract; the re-audit confirms them |
 
 **Re-audit 2026-12-10.** [The visual audit](visual-audit.md) is re-issued at
-**8.5/10**. All 65 findings are closed in code, V-58 only in code. Six new items
-stay open: N-01 Kitchen space at 1920px, N-02 the `रू` mono face, N-03 the real
-screen-reader run, N-04 the five-user test, N-05 the native-speaker copy review, and
-N-06 the real hardware paths. Gates 1–7 have recorded evidence, with gate 2 still
-carrying the Kitchen 1920px gap (N-01). Gate 8 has no evidence.
+**8.5/10**. All 65 findings are closed in code, V-58 only in code. Five new items
+stay open: N-02 the `रू` mono face, N-03 the real screen-reader run, N-04 the
+five-user test, N-05 the native-speaker copy review, and N-06 the real hardware
+paths. N-01 (Kitchen space at 1920px) closed on 2026-12-11: the cards share the row
+from 1600px up, and `KitchenViewTest` gates the wide row, even rows and an uncut
+long order. Gates 1–7 have recorded evidence. Gate 8 has no evidence.
 
 ## Definition of done
 

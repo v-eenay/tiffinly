@@ -11,15 +11,16 @@ Score: **8.5 / 10**. The 2026-12-09 score was 5.5.
 
 All 65 findings are closed except V-58. It is closed in code, but no real
 screen-reader run has proven it. Every other finding has an automated gate or a
-reviewed baseline behind it. Six items stay open as N-01 to N-06 below. The
-score stays below 10 until the open items close and a fresh reviewer signs it,
+reviewed baseline behind it. N-01 closed on 2026-12-11. Five items stay open as
+N-02 to N-06 below. The score stays below 10 until the open items close and a
+fresh reviewer signs it,
 because the plan asks for a five-user test and a screen-reader pass, not only
 tests.
 
 | Area | 12-09 | Now | Proof |
 | --- | --- | --- | --- |
 | Brand and identity | 6 | 9 | Rail mark, grouped navigation, branch and version footer |
-| Layout and composition | 4 | 8 | Baselines at four sizes; Kitchen still leaves space at 1920 (N-01) |
+| Layout and composition | 4 | 9 | Baselines at four sizes; Kitchen cards fill the row at 1600px and up (N-01 closed) |
 | Typography | 6 | 9 | One bundled family for Latin and Devanagari; `रू` is not mono (N-02) |
 | Colour and contrast | 5 | 10 | `ContrastTest` on the token pairs |
 | Component consistency | 4 | 10 | `StyleContractTest` and `DialogsTest`: no default skin on any screen |
@@ -48,6 +49,11 @@ All commands ran on Windows at 100% scaling on 2026-12-10.
   `reports-ne-900x600.png` shows the header and no clipping.
 - Reviewed in P9: `pos-en-1024x700.png` (session line under the title) and
   `settings-en-1366x768.png` (clean form, no unsaved marker).
+- Settings baselines (2026-12-11): the screen picker read the displays from the
+  machine itself, so the four 1366 and 1920 images changed when a second monitor
+  was plugged in. `SettingsView` now takes the displays from a source that
+  `Shell` passes in, and `VisualBaselineTest` passes one screen. The four stored
+  images needed no change.
 
 ## Findings status
 
@@ -124,14 +130,31 @@ this page as the record of that review.
 
 ## Open items (new findings, 2026-12-10)
 
+N-01 closed on 2026-12-11; its record is below the table.
+
 | ID | Level | Finding | Next step |
 | --- | --- | --- | --- |
-| N-01 | S3 | Kitchen keeps a large empty area at 1920×1080. The grid is composed for smaller screens. | Add more columns or a wider card at 1600px and up. |
 | N-02 | S3 | The Nepali rupee sign `रू` does not use the mono face. JavaFX cannot take a font-family fallback list. | Draw the sign with a small mono label, or accept it and note it. |
 | N-03 | S2 | No real screen-reader run. Narrator was not started against the app. | Run Narrator on POS, Orders and Settings with a keyboard-only path. |
 | N-04 | S2 | The five-user first-glance test was not run. Gate 8 is unproven. | Run the test with five people who have not seen the app. |
 | N-05 | S2 | No native Nepali speaker has signed off the copy. | One review pass over both bundles. |
 | N-06 | S2 | The 80mm printer, the OS speaker and a second monitor are tested with mocks only. | Run one real print, one real announcement and one board on a second screen. |
+
+### N-01 · Closed 2026-12-11
+
+At 1920×1080 two waiting cards sat at 250px each and left the rest of the board
+empty, because the column count came from the width alone. The grid now sets its
+columns from the card count, so a short list shares the row: 827px per card at
+1920 and 566px at 1366. The rows stay even, so seven cards take 4 + 3, not 6 + 1.
+On a board 1600px wide or more the card also takes more depth, about a third of
+its width, and its actions sit on the bottom edge, next to the thumb. A card
+never gets shorter than its own content, so a nine-line order is not clipped.
+`KitchenViewTest` gates all three: a wide row, even rows, and an uncut long order.
+Eight Kitchen baselines were regenerated, and `kitchen-en-1920x1080.png` and
+`kitchen-ne-1920x1080.png` were reviewed: the row runs from 207px to 1887px, and
+no text is cut in either language. With two waiting orders the area below the row
+stays empty, because the board shows one row and invents no content; that is the
+data, not the composition.
 
 ## Method and coverage (re-issue)
 

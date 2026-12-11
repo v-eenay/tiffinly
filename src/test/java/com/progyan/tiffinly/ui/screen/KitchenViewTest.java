@@ -111,6 +111,85 @@ class KitchenViewTest {
         awaitFx("the retry loads the cards", () -> view.lookupAll(".kitchen-card").size() == 1);
     }
 
+    @Test
+    void aWideBoardFillsTheRowWithBigCards() throws Exception {
+        OrderService orders = mock(OrderService.class);
+        when(orders.activeOrders()).thenReturn(List.of(
+                order("o1", 1, OrderStatus.PENDING),
+                order("o2", 2, OrderStatus.PREPARING)));
+
+        KitchenView view = open(orders, 1920, 1080);
+        awaitFx("the two cards load", () -> view.lookupAll(".kitchen-card").size() == 2);
+
+        onFx(() -> {
+            view.applyCss();
+            view.layout();
+            javafx.scene.layout.TilePane grid =
+                    (javafx.scene.layout.TilePane) view.lookup(".kitchen-grid");
+            double board = grid.getWidth();
+            assertTrue(board > 1500, "the test board spans the 1920 window: " + board);
+            for (var node : view.lookupAll(".kitchen-card")) {
+                javafx.scene.layout.Region card = (javafx.scene.layout.Region) node;
+                assertTrue(card.getWidth() > board * 0.45, "two cards share the row, not one"
+                        + " narrow column: " + card.getWidth() + " of " + board);
+                assertTrue(card.getHeight() > 250,
+                        "a wide card grows down to use the depth of the board");
+            }
+        });
+    }
+
+    @Test
+    void sevenCardsMakeTwoEvenRows() throws Exception {
+        OrderService orders = mock(OrderService.class);
+        List<Order> seven = java.util.stream.IntStream.rangeClosed(1, 7)
+                .mapToObj(token -> order("o" + token, token, OrderStatus.PENDING))
+                .toList();
+        when(orders.activeOrders()).thenReturn(seven);
+
+        KitchenView view = open(orders, 1920, 1080);
+        awaitFx("the seven cards load", () -> view.lookupAll(".kitchen-card").size() == 7);
+
+        onFx(() -> {
+            view.applyCss();
+            view.layout();
+            javafx.scene.layout.TilePane grid =
+                    (javafx.scene.layout.TilePane) view.lookup(".kitchen-grid");
+            assertEquals(4, grid.getPrefColumns(),
+                    "7 cards take 4 and 3, not 6 and a lonely one");
+        });
+    }
+
+    @Test
+    void aLongOrderIsNeverClippedOnAWideBoard() throws Exception {
+        OrderService orders = mock(OrderService.class);
+        java.util.List<OrderLine> lines = java.util.stream.IntStream.rangeClosed(1, 9)
+                .mapToObj(n -> new OrderLine("l" + n, "i" + n, "Veg Momo " + n, 8000, 1, 8000))
+                .toList();
+        when(orders.activeOrders()).thenReturn(List.of(new Order("o1", LocalDate.of(2026, 12, 10),
+                1, "ORD-20261210-00001", OrderStatus.PENDING, PaymentStatus.PAID, 72000, null,
+                "s1", "2026-12-10T09:00:00+05:45", "2026-12-10T09:00:00+05:45", null, null, null,
+                lines)));
+
+        KitchenView view = open(orders, 1920, 1080);
+        awaitFx("the long card loads", () -> view.lookupAll(".kitchen-card").size() == 1);
+
+        onFx(() -> {
+            view.applyCss();
+            view.layout();
+            javafx.scene.layout.Region card =
+                    (javafx.scene.layout.Region) view.lookup(".kitchen-card");
+            assertEquals(9, card.lookupAll(".kitchen-line").size(),
+                    "every item gets its own line");
+            double cardBottom = card.localToScene(card.getBoundsInLocal()).getMaxY();
+            for (var node : card.lookupAll(".kitchen-line")) {
+                javafx.scene.layout.Region row = (javafx.scene.layout.Region) node;
+                double bottom = row.localToScene(row.getBoundsInLocal()).getMaxY();
+                assertTrue(bottom <= cardBottom + 0.5,
+                        "a wide card grows with its order, so no line is clipped");
+            }
+        });
+    }
+
     private static String subtitle(KitchenView view) {
         return ((javafx.scene.control.Label) view.lookup(".view-subtitle")).getText();
     }
@@ -124,10 +203,14 @@ class KitchenViewTest {
     }
 
     private KitchenView open(OrderService orders) throws Exception {
+        return open(orders, 1024, 700);
+    }
+
+    private KitchenView open(OrderService orders, int width, int height) throws Exception {
         KitchenView[] holder = new KitchenView[1];
         onFx(() -> {
             KitchenView view = new KitchenView(new Strings(Locale.ENGLISH), orders);
-            Scene scene = new Scene(view, 1024, 700);
+            Scene scene = new Scene(view, width, height);
             scene.getStylesheets().add(
                     KitchenViewTest.class.getResource("/ui/app.css").toExternalForm());
             view.applyCss();

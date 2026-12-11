@@ -43,6 +43,14 @@ public final class KitchenView extends BorderPane {
     private static final double MIN_TILE_WIDTH = 250;
     private static final int MAX_COLUMNS = 6;
 
+    /** From this board width the cards grow, so a 1920 screen has no dead zone. */
+    private static final double WIDE_BOARD = 1600;
+
+    /** A wide card keeps a readable shape: its height is about a third of its width. */
+    private static final double WIDE_CARD_RATIO = 0.32;
+
+    private static final double MIN_TILE_HEIGHT = 220;
+
     private final Strings strings;
     private final OrderService orders;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
@@ -59,6 +67,8 @@ public final class KitchenView extends BorderPane {
 
     private List<Order> loaded = List.of();
     private boolean loading = true;
+    private double boardWidth;
+    private double boardHeight;
     private final BooleanProperty busy = new SimpleBooleanProperty(false);
 
     public KitchenView(Strings strings, OrderService orders) {
@@ -143,21 +153,44 @@ public final class KitchenView extends BorderPane {
         scroll.setMaxWidth(Double.MAX_VALUE);
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.viewportBoundsProperty().addListener(
-                (observable, previous, bounds) -> sizeTiles(bounds.getWidth()));
+        scroll.viewportBoundsProperty().addListener((observable, previous, bounds) -> {
+            boardWidth = bounds.getWidth();
+            boardHeight = bounds.getHeight();
+            sizeTiles();
+        });
         return scroll;
     }
 
-    /** Fill the row with as many readable cards as fit, and let the cards grow. */
-    private void sizeTiles(double width) {
-        if (width <= 0) {
+    /**
+     * Fill the board with readable cards. The column count follows the card count, so
+     * two waiting orders share the row instead of crowding the left edge, and the rows
+     * stay even, so the last row never holds one lonely card. On a wide board the cards
+     * also grow down, and their actions sit at the bottom edge.
+     */
+    private void sizeTiles() {
+        if (boardWidth <= 0 || loaded.isEmpty()) {
             return;
         }
-        int columns = (int) Math.floor((width + GRID_GAP) / (MIN_TILE_WIDTH + GRID_GAP));
-        columns = Math.max(1, Math.min(MAX_COLUMNS, columns));
-        double tileWidth = Math.floor((width - GRID_GAP * (columns - 1)) / columns) - 0.5;
+        int fits = (int) Math.floor((boardWidth + GRID_GAP) / (MIN_TILE_WIDTH + GRID_GAP));
+        fits = Math.max(1, Math.min(MAX_COLUMNS, fits));
+        int columns = Math.min(fits, loaded.size());
+        int rows = (int) Math.ceil((double) loaded.size() / columns);
+        columns = (int) Math.ceil((double) loaded.size() / rows);
+        double tileWidth = Math.floor((boardWidth - GRID_GAP * (columns - 1)) / columns) - 0.5;
         grid.setPrefColumns(columns);
         grid.setPrefTileWidth(tileWidth);
+        grid.setPrefTileHeight(TilePane.USE_COMPUTED_SIZE);
+        if (boardWidth < WIDE_BOARD || boardHeight <= 0) {
+            return;
+        }
+        // A wide card takes more depth, but never less than its own content needs.
+        double content = grid.getChildren().stream()
+                .mapToDouble(node -> ((Region) node).prefHeight(tileWidth))
+                .max()
+                .orElse(0);
+        double perRow = (boardHeight - GRID_GAP * (rows - 1)) / rows;
+        grid.setPrefTileHeight(Math.max(content,
+                Math.max(MIN_TILE_HEIGHT, Math.min(perRow, tileWidth * WIDE_CARD_RATIO))));
     }
 
     private void render() {
@@ -165,21 +198,24 @@ public final class KitchenView extends BorderPane {
 
         if (loading) {
             grid.setPrefColumns(3);
+            grid.setPrefTileHeight(TilePane.USE_COMPUTED_SIZE);
             grid.getChildren().setAll(skeleton);
             return;
         }
         if (loaded.isEmpty() && error.isVisible()) {
+            grid.setPrefTileHeight(TilePane.USE_COMPUTED_SIZE);
             grid.getChildren().setAll(new EmptyState(strings, Icon.CHEF_HAT,
                     "kitchen.load.failedTitle", "orders.error.load"));
             return;
         }
         if (loaded.isEmpty()) {
+            grid.setPrefTileHeight(TilePane.USE_COMPUTED_SIZE);
             grid.getChildren().setAll(new EmptyState(strings, Icon.CHEF_HAT,
                     "kitchen.emptyTitle", "kitchen.empty"));
             return;
         }
         grid.getChildren().setAll(loaded.stream().map(this::card).toList());
-        sizeTiles(grid.getWidth());
+        sizeTiles();
     }
 
     private Node card(Order order) {
@@ -228,7 +264,11 @@ public final class KitchenView extends BorderPane {
             actions.getChildren().addFirst(preparing);
         }
 
-        VBox card = new VBox(10, top, orderNo, lines, actions);
+        // On a tall wide card the actions stay at the bottom, next to the thumb.
+        Region gap = new Region();
+        VBox.setVgrow(gap, Priority.ALWAYS);
+
+        VBox card = new VBox(10, top, orderNo, lines, gap, actions);
         card.getStyleClass().add("kitchen-card");
         return card;
     }
