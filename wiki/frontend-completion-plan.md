@@ -240,8 +240,10 @@ order and shows the banner; search finds by token and order number after a resta
   and refreshed when the screen is shown again. Settings shows an unsaved marker
   beside Save, and it clears on save. `Ctrl+P` reprints the selected order and
   `Ctrl+R` announces it; Settings lists both. All new text is in both bundles.
-  Unverified: the final walkthrough on the real database has not been run; 173 tests
-  pass, and the 16 changed POS and Settings baselines were regenerated.
+  The final walkthrough is now a kept test: `EndToEndDayTest` runs the full day on a
+  copy of the operator database and checks the restart. It sells through the services
+  the POS calls, not through the POS screen. 173 tests pass, and the 16 changed POS
+  and Settings baselines were regenerated.
 
 ### P10. Gates and evidence
 
