@@ -1,7 +1,7 @@
 # Customer board, live menu and kitchen states plan
 
-> **Status 2026-12-11 — the board and kitchen slices are built; the live menu event is
-> not.** The three decisions in section 2 are approved and recorded in the
+> **Status 2026-12-11 — the board and kitchen slices are built, including the kitchen
+> live refresh; the live menu event is not.** The three decisions in section 2 are approved and recorded in the
 > [open decisions](open-decisions.md) log. Sections 1, 3 and 4 describe the state before
 > the build. The board now has three groups with one limit per group, and the kitchen
 > now has a filter row with counts and the moves each state allows, including the
@@ -187,6 +187,9 @@ All 12   Waiting 5   Preparing 4   Ready 3        [Retry]
 - Add a committed status listener, like the board uses, so a move from Orders shows in
   Kitchen without a screen change.
 - Keep the existing read after each action. The listener covers the other screen.
+- **Built 2026-12-11:** `ui/OrderStatusUpdates` forwards each committed change to the
+  kitchen. Reads are coalesced, and a kitchen that is not on screen skips the read and
+  reads again in `onShown()`. `KitchenViewTest` covers the cross-screen change.
 
 ### Empty and error states
 

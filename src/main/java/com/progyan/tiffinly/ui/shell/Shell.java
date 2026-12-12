@@ -10,6 +10,7 @@ import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.payments.PaymentService;
 import com.progyan.tiffinly.reports.ReportService;
 import com.progyan.tiffinly.settings.SettingsService;
+import com.progyan.tiffinly.ui.OrderStatusUpdates;
 import com.progyan.tiffinly.ui.PaymentChoice;
 import com.progyan.tiffinly.ui.board.BoardWindow;
 import com.progyan.tiffinly.ui.board.CustomerBoardState;
@@ -75,6 +76,7 @@ public final class Shell {
     private final PrintService printService;
     private final AnnouncementService announcementService;
     private final CustomerBoardState boardState;
+    private final OrderStatusUpdates statusUpdates;
     private final BackupService backupService;
     private final SettingsService settingsService;
     private final Supplier<List<Screen>> screens;
@@ -91,11 +93,11 @@ public final class Shell {
                  OrderService orderService, PaymentService paymentService,
                  ReportService reportService, PrintService printService,
                  AnnouncementService announcementService,
-                 CustomerBoardState boardState, BackupService backupService,
-                 SettingsService settingsService) {
+                 CustomerBoardState boardState, OrderStatusUpdates statusUpdates,
+                 BackupService backupService, SettingsService settingsService) {
         this(strings, menuService, cashService, orderService, paymentService, reportService,
-                printService, announcementService, boardState, backupService, settingsService,
-                Screen::getScreens);
+                printService, announcementService, boardState, statusUpdates, backupService,
+                settingsService, Screen::getScreens);
     }
 
     /**
@@ -107,7 +109,8 @@ public final class Shell {
                  OrderService orderService, PaymentService paymentService,
                  ReportService reportService, PrintService printService,
                  AnnouncementService announcementService,
-                 CustomerBoardState boardState, BackupService backupService,
+                 CustomerBoardState boardState, OrderStatusUpdates statusUpdates,
+                 BackupService backupService,
                  SettingsService settingsService, Supplier<List<Screen>> screens) {
         this.strings = strings;
         this.screens = screens;
@@ -119,6 +122,7 @@ public final class Shell {
         this.printService = printService;
         this.announcementService = announcementService;
         this.boardState = boardState;
+        this.statusUpdates = statusUpdates;
         this.backupService = backupService;
         this.settingsService = settingsService;
         this.board = new BoardWindow(strings, orderService, boardState,
@@ -260,7 +264,7 @@ public final class Shell {
                     announcementService,
                     PaymentChoice.of(settingsService.current().defaultPaymentMode()).method(),
                     this::showBoard);
-            case KITCHEN -> new KitchenView(strings, orderService);
+            case KITCHEN -> new KitchenView(strings, orderService, statusUpdates);
             case MENU -> new MenuView(strings, menuService);
             case CASH -> new CashView(strings, cashService);
             case REPORTS -> new ReportsView(strings, reportService, this::businessToday);

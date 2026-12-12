@@ -18,6 +18,8 @@ import com.progyan.tiffinly.orders.OrderLine;
 import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.orders.OrderStatus;
 import com.progyan.tiffinly.orders.PaymentStatus;
+import com.progyan.tiffinly.orders.OrderStatusChanged;
+import com.progyan.tiffinly.ui.OrderStatusUpdates;
 import com.progyan.tiffinly.ui.component.OrderPrompts;
 import com.progyan.tiffinly.ui.i18n.Strings;
 import java.time.LocalDate;
@@ -201,6 +203,28 @@ class KitchenViewTest {
 
         verify(orders, timeout(2000)).changeStatus("o1", OrderStatus.PENDING,
                 OrderStatus.PREPARING, null, false);
+    }
+
+    @Test
+    void aStatusChangeOnOrdersRefreshesTheCard() throws Exception {
+        OrderService orders = mock(OrderService.class);
+        OrderStatusUpdates updates = new OrderStatusUpdates();
+        when(orders.activeOrders()).thenReturn(List.of(
+                order("o1", 1, OrderStatus.PENDING, PaymentStatus.PAID)));
+
+        KitchenView view = open(orders, new FakePrompts(), updates);
+        awaitFx("the waiting card loads", () -> view.lookupAll(".kitchen-card").size() == 1);
+
+        // The Orders screen moves the order; the kitchen hears the committed change.
+        when(orders.activeOrders()).thenReturn(List.of(
+                order("o1", 1, OrderStatus.PREPARING, PaymentStatus.PAID)));
+        onFx(() -> updates.onStatusChanged(new OrderStatusChanged("o1", 1,
+                "ORD-20261210-00001", OrderStatus.PENDING, OrderStatus.PREPARING)));
+
+        awaitFx("the card shows its new state", () -> buttonTexts(card(view, "001"))
+                .contains("Back to waiting"));
+        onFx(() -> assertEquals("Preparing",
+                ((Label) card(view, "001").lookup(".status-chip")).getText()));
     }
 
     @Test
@@ -389,14 +413,25 @@ class KitchenViewTest {
     }
 
     private KitchenView open(OrderService orders, OrderPrompts prompts) throws Exception {
-        return open(orders, prompts, 1024, 700);
+        return open(orders, prompts, new OrderStatusUpdates(), 1024, 700);
+    }
+
+    private KitchenView open(OrderService orders, OrderPrompts prompts,
+                             OrderStatusUpdates updates) throws Exception {
+        return open(orders, prompts, updates, 1024, 700);
     }
 
     private KitchenView open(OrderService orders, OrderPrompts prompts,
                              int width, int height) throws Exception {
+        return open(orders, prompts, new OrderStatusUpdates(), width, height);
+    }
+
+    private KitchenView open(OrderService orders, OrderPrompts prompts,
+                             OrderStatusUpdates updates, int width, int height) throws Exception {
         KitchenView[] holder = new KitchenView[1];
         onFx(() -> {
-            KitchenView view = new KitchenView(new Strings(Locale.ENGLISH), orders, prompts);
+            KitchenView view = new KitchenView(new Strings(Locale.ENGLISH), orders, prompts,
+                    updates);
             Scene scene = new Scene(view, width, height);
             scene.getStylesheets().add(
                     KitchenViewTest.class.getResource("/ui/app.css").toExternalForm());

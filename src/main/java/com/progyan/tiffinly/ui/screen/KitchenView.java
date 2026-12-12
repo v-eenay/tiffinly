@@ -5,6 +5,7 @@ import com.progyan.tiffinly.orders.OrderException;
 import com.progyan.tiffinly.orders.OrderService;
 import com.progyan.tiffinly.orders.OrderStatus;
 import com.progyan.tiffinly.orders.PaymentStatus;
+import com.progyan.tiffinly.ui.OrderStatusUpdates;
 import com.progyan.tiffinly.ui.component.EmptyState;
 import com.progyan.tiffinly.ui.component.OrderPrompts;
 import com.progyan.tiffinly.ui.component.Skeleton;
@@ -17,6 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -83,6 +85,7 @@ public final class KitchenView extends BorderPane implements ShownView {
     private final Strings strings;
     private final OrderService orders;
     private final OrderPrompts prompts;
+    private final AtomicBoolean refreshQueued = new AtomicBoolean();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "kitchen-screen");
         thread.setDaemon(true);
@@ -105,11 +108,12 @@ public final class KitchenView extends BorderPane implements ShownView {
     private double boardHeight;
     private final BooleanProperty busy = new SimpleBooleanProperty(false);
 
-    public KitchenView(Strings strings, OrderService orders) {
-        this(strings, orders, OrderPrompts.standard());
+    public KitchenView(Strings strings, OrderService orders, OrderStatusUpdates statusUpdates) {
+        this(strings, orders, OrderPrompts.standard(), statusUpdates);
     }
 
-    KitchenView(Strings strings, OrderService orders, OrderPrompts prompts) {
+    KitchenView(Strings strings, OrderService orders, OrderPrompts prompts,
+                OrderStatusUpdates statusUpdates) {
         this.strings = strings;
         this.orders = orders;
         this.prompts = prompts;
@@ -119,6 +123,19 @@ public final class KitchenView extends BorderPane implements ShownView {
         setCenter(scroll());
 
         strings.localeProperty().addListener((observable, previous, current) -> render());
+        // A change made on Orders must not leave an old card here. Reads are coalesced,
+        // and a kitchen that is not on screen reads again when it is shown.
+        statusUpdates.addListener(() -> {
+            if (!refreshQueued.compareAndSet(false, true)) {
+                return;
+            }
+            Platform.runLater(() -> {
+                refreshQueued.set(false);
+                if (getScene() != null) {
+                    refresh();
+                }
+            });
+        });
         // Name the filters before the first read returns, so the row is never blank.
         render();
         refresh();
